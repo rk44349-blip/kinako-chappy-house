@@ -54372,102 +54372,127 @@ function makeActor(rig, kind, startX, startZ, startRotY){
 }
 
 let WALK_SEQ = 0;
+/* テーブル脇の立ち位置まで案内する。到達できる場所が見つかれば true。
+   「感想を言ったか（teaDone）」と「食事に参加しているか（teaJoined）」は分けて管理し、
+   感想済みの子も、テーブルが動いたり相手を待ったりする間は参加を続けられるようにする */
+function routeToTea(a, other){
+  const start = cellOf(a.rig.grp.position.x, a.rig.grp.position.z);
+  const extra = new Set();
+  const oc = cellOf(other.rig.grp.position.x, other.rig.grp.position.z);
+  extra.add(oc[0]+','+oc[1]);
+  if (other.targetCell) extra.add(other.targetCell[0]+','+other.targetCell[1]);
+  /* 候補を順に試し、実際に経路のある場所を選ぶ（最初の候補に届かない場合があるため） */
+  for (const dest of teaDestCandidates(a, other)){
+    if (dest.cell[0] === start[0] && dest.cell[1] === start[1]){
+      a.state = 'idle';
+      a.timer = 12 + Math.random()*5;
+      a.atSpot = 'tea';
+      a.destKey = 'tea';
+      a.teaId = teaState.id;
+      a.teaJoined = true;
+      a.faceAngle = Math.atan2(dest.face[0]-a.rig.grp.position.x, dest.face[1]-a.rig.grp.position.z);
+      a.homeFace = a.faceAngle;
+      teaReact(a);
+      return true;
+    }
+    const cells = findPath(start, dest.cell, extra);
+    if (!cells) continue;
+    a.path = cells.map(([i, j]) => cellCenter(i, j));
+    a.path.push([dest.x, dest.z]);
+    a.wp = 0;
+    a.state = 'walk';
+    a.walkOrder = ++WALK_SEQ;
+    a.destPoint = [dest.x, dest.z];
+    a.blockedTime = 0; a.blockedTotal = 0; a.yieldRole = null; a.prevYield = false;
+    a.targetCell = dest.cell;
+    a.pendingFace = dest.face;
+    a.pendingAction = null;
+    a.destKey = 'tea';
+    a.teaId = teaState.id;
+    a.teaJoined = true;
+    a.atSpot = null;
+    a.hoverMode = 'ground';
+    a.stayAfter = 12 + Math.random()*5;
+    return true;
+  }
+  /* テーブルが部屋の隅にあると、決まった候補では場所が無いことがある。
+     その場合はテーブルのマスから近い順に空きマスを探して立つ。
+     ただし「テーブルの脇」と言える距離（2.2）までを上限にする */
+  const tu = UNITS.find(x => x.id === 'table');
+  if (tu){
+    const tc = cellOf(tu.grp.position.x, tu.grp.position.z);
+    const seen = new Set([tc[0] + ',' + tc[1]]);
+    const q = [tc];
+    let tried = 0;
+    while (q.length && tried < 14){
+      const c = q.shift();
+      for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const n = [c[0] + di, c[1] + dj];
+        if (n[0] < 0 || n[0] > 7 || n[1] < 0 || n[1] > 5) continue;
+        const nk = n[0] + ',' + n[1];
+        if (seen.has(nk)) continue;
+        seen.add(nk);
+        q.push(n);
+        if (TILE_BLOCKED.has(nk)) continue;
+        if (n[0] === oc[0] && n[1] === oc[1]) continue;
+        if (other.targetCell && n[0] === other.targetCell[0] && n[1] === other.targetCell[1]) continue;
+        const [cx, cz] = cellCenter(n[0], n[1]);
+        if (Math.hypot(cx - tu.grp.position.x, cz - tu.grp.position.z) > 2.2) continue;
+        if (other.destKey === 'tea' && other.destPoint &&
+            Math.hypot(cx - other.destPoint[0], cz - other.destPoint[1]) < 0.85) continue;
+        tried++;
+        if (n[0] === start[0] && n[1] === start[1]){
+          a.state = 'idle';
+          a.timer = 12 + Math.random()*5;
+          a.atSpot = 'tea';
+          a.destKey = 'tea';
+          a.teaId = teaState.id;
+          a.teaJoined = true;
+          a.faceAngle = Math.atan2(tu.grp.position.x - a.rig.grp.position.x, tu.grp.position.z - a.rig.grp.position.z);
+          a.homeFace = a.faceAngle;
+          teaReact(a);
+          return true;
+        }
+        const cells = findPath(start, n, extra);
+        if (!cells) continue;
+        a.path = cells.map(([i, j]) => cellCenter(i, j));
+        a.path.push([cx, cz]);
+        a.wp = 0;
+        a.state = 'walk';
+        a.walkOrder = ++WALK_SEQ;
+        a.destPoint = [cx, cz];
+        a.blockedTime = 0; a.blockedTotal = 0; a.yieldRole = null; a.prevYield = false;
+        a.targetCell = n;
+        a.pendingFace = [tu.grp.position.x, tu.grp.position.z];
+        a.pendingAction = null;
+        a.destKey = 'tea';
+        a.teaId = teaState.id;
+        a.teaJoined = true;
+        a.atSpot = null;
+        a.hoverMode = 'ground';
+        a.stayAfter = 12 + Math.random()*5;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function chooseNext(a, other){
   /* 食べ物が置かれていたら、今の行動が終わったこのタイミングでテーブルに集まる。
      寝ている子は起こさない（起きたあと、まだ残っていれば加わる） */
-  if (teaState && !a.teaDone && !a.sleeping){
-    const start = cellOf(a.rig.grp.position.x, a.rig.grp.position.z);
-    const extra = new Set();
-    const oc = cellOf(other.rig.grp.position.x, other.rig.grp.position.z);
-    extra.add(oc[0]+','+oc[1]);
-    if (other.targetCell) extra.add(other.targetCell[0]+','+other.targetCell[1]);
-    /* 候補を順に試し、実際に経路のある場所を選ぶ（最初の候補に届かない場合があるため） */
-    for (const dest of teaDestCandidates(a, other)){
-      if (dest.cell[0] === start[0] && dest.cell[1] === start[1]){
+  if (teaState && !a.sleeping){
+    if (!a.teaDone){
+      if (routeToTea(a, other)) return;
+    } else if (a.teaJoined && teaState.age < 120 && !(other && other.teaDone)){
+      /* 感想は言い終えたが、相手がまだの間は一緒に過ごす。
+         テーブル脇にいるなら待ち直し、テーブルが動いて離れたなら戻る（感想は言い直さない） */
+      if (a.atSpot === 'tea'){
         a.state = 'idle';
-        a.timer = 12 + Math.random()*5;
-        a.atSpot = 'tea';
-        a.destKey = 'tea';
-        a.teaId = teaState.id;
-        a.faceAngle = Math.atan2(dest.face[0]-a.rig.grp.position.x, dest.face[1]-a.rig.grp.position.z);
-        a.homeFace = a.faceAngle;
-        teaReact(a);
+        a.timer = 10 + Math.random()*5;
         return;
       }
-      const cells = findPath(start, dest.cell, extra);
-      if (!cells) continue;
-      a.path = cells.map(([i, j]) => cellCenter(i, j));
-      a.path.push([dest.x, dest.z]);
-      a.wp = 0;
-      a.state = 'walk';
-      a.walkOrder = ++WALK_SEQ;
-      a.destPoint = [dest.x, dest.z];
-      a.blockedTime = 0; a.blockedTotal = 0; a.yieldRole = null; a.prevYield = false;
-      a.targetCell = dest.cell;
-      a.pendingFace = dest.face;
-      a.pendingAction = null;
-      a.destKey = 'tea';
-      a.teaId = teaState.id;
-      a.atSpot = null;
-      a.hoverMode = 'ground';
-      a.stayAfter = 12 + Math.random()*5;
-      return;
-    }
-    /* テーブルが部屋の隅にあると、決まった候補では場所が無いことがある。
-       その場合はテーブルのマスから近い順に空きマスを探して立つ */
-    const tu = UNITS.find(x => x.id === 'table');
-    if (tu){
-      const tc = cellOf(tu.grp.position.x, tu.grp.position.z);
-      const seen = new Set([tc[0] + ',' + tc[1]]);
-      const q = [tc];
-      let tried = 0;
-      while (q.length && tried < 14){
-        const c = q.shift();
-        for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
-          const n = [c[0] + di, c[1] + dj];
-          if (n[0] < 0 || n[0] > 7 || n[1] < 0 || n[1] > 5) continue;
-          const nk = n[0] + ',' + n[1];
-          if (seen.has(nk)) continue;
-          seen.add(nk);
-          q.push(n);
-          if (TILE_BLOCKED.has(nk)) continue;
-          if (n[0] === oc[0] && n[1] === oc[1]) continue;
-          if (other.targetCell && n[0] === other.targetCell[0] && n[1] === other.targetCell[1]) continue;
-          const [cx, cz] = cellCenter(n[0], n[1]);
-          if (other.destKey === 'tea' && other.destPoint &&
-              Math.hypot(cx - other.destPoint[0], cz - other.destPoint[1]) < 0.85) continue;
-          tried++;
-          if (n[0] === start[0] && n[1] === start[1]){
-            a.state = 'idle';
-            a.timer = 12 + Math.random()*5;
-            a.atSpot = 'tea';
-            a.destKey = 'tea';
-            a.teaId = teaState.id;
-            a.faceAngle = Math.atan2(tu.grp.position.x - a.rig.grp.position.x, tu.grp.position.z - a.rig.grp.position.z);
-            a.homeFace = a.faceAngle;
-            teaReact(a);
-            return;
-          }
-          const cells = findPath(start, n, extra);
-          if (!cells) continue;
-          a.path = cells.map(([i, j]) => cellCenter(i, j));
-          a.path.push([cx, cz]);
-          a.wp = 0;
-          a.state = 'walk';
-          a.walkOrder = ++WALK_SEQ;
-          a.destPoint = [cx, cz];
-          a.blockedTime = 0; a.blockedTotal = 0; a.yieldRole = null; a.prevYield = false;
-          a.targetCell = n;
-          a.pendingFace = [tu.grp.position.x, tu.grp.position.z];
-          a.pendingAction = null;
-          a.destKey = 'tea';
-          a.teaId = teaState.id;
-          a.atSpot = null;
-          a.hoverMode = 'ground';
-          a.stayAfter = 12 + Math.random()*5;
-          return;
-        }
-      }
+      if (routeToTea(a, other)) return;
     }
   }
   const prefs = PREFS[a.kind];
@@ -55553,7 +55578,7 @@ function placeFood(id){
     scene.add(grp);
   }
   teaState = { foodId: id, age: 0, doneAge: null, id: ++teaSeq, grp };
-  for (const a of ACTORS) a.teaDone = false;
+  for (const a of ACTORS){ a.teaDone = false; a.teaJoined = false; }
   saveAll();
   return true;
 }
@@ -55561,6 +55586,7 @@ function endTea(){
   if (!teaState) return;
   if (teaState.grp) teaState.grp.removeFromParent();
   teaState = null;
+  for (const a of ACTORS) a.teaJoined = false;
   /* 片付けたら、お茶へ向かう歩行と待機も解除する（古い食事の行動が次の食事に混ざらないように）。
      家具利用や睡眠などの、食事以外の行動には触れない */
   for (const a of ACTORS){
@@ -55611,6 +55637,8 @@ function teaDestCandidates(a, other){
     /* 相手がお茶に向かっている途中なら、その目的地とも距離を取る（近すぎると片方が着けない） */
     if (other && other.destKey === 'tea' && other.destPoint &&
         Math.hypot(wx - other.destPoint[0], wz - other.destPoint[1]) < 0.85) continue;
+    /* 相手の今いる場所そのものとも距離を取る（マスが違っても体が重なることがあるため） */
+    if (other && Math.hypot(wx - other.rig.grp.position.x, wz - other.rig.grp.position.z) < 0.8) continue;
     out.push({ x: wx, z: wz, face: [tp.x, tp.z], cell });
   }
   return out;
