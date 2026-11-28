@@ -53447,6 +53447,11 @@ function fitCamera(){
      横画面では今まで通り、画面いっぱいに少しはみ出す収め方 */
   const targetX = camera.aspect < 1 ? 0.97 : 1.2;
   const targetY = 1.2;
+  /* 距離は常に「正面」で合わせた値に固定する。角度ごとに合わせ直すと、振るたびに
+     ズームしたように見える（実測で最大32%変動）。斜めでは床の手前の隅が少し
+     画面外に出るが、壁も家具も収まることを確認済み */
+  const savedAz = camAz;
+  camAz = 0;
   updateCamTargetEff();
   let d = 15;
   for (let i=0;i<14;i++){
@@ -53465,6 +53470,10 @@ function fitCamera(){
     d *= f;
   }
   camDist = d;
+  camAz = savedAz;
+  updateCamTargetEff();
+  camera.position.copy(camTargetEff).addScaledVector(camDirVec(), camDist);
+  camera.lookAt(camTargetEff);
 }
 fitCamera();
 
@@ -55707,8 +55716,8 @@ function animate(){
   /* 視点の振りをなめらかに寄せる。着いたら、その角度で画面いっぱいに収め直す */
   if (camAz !== camAzGoal){
     camAz += (camAzGoal - camAz) * Math.min(1, dt*5);
-    if (Math.abs(camAzGoal - camAz) < 0.002){ camAz = camAzGoal; fitCamera(); }
-    else { updateCamTargetEff(); camera.position.copy(camTargetEff).addScaledVector(camDirVec(), camDist); camera.lookAt(camTargetEff); }
+    if (Math.abs(camAzGoal - camAz) < 0.002) camAz = camAzGoal;
+    updateCamTargetEff(); camera.position.copy(camTargetEff).addScaledVector(camDirVec(), camDist); camera.lookAt(camTargetEff);
   }
   for (const f of lifeTickers) f(t);
   renderer.render(scene, camera);
