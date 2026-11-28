@@ -53424,6 +53424,13 @@ function camDirVec(){
 function swingCam(dir){
   camAzGoal = Math.max(-CAM_STEP, Math.min(CAM_STEP, camAzGoal + dir*CAM_STEP));
 }
+/* 斜めから見ると奥壁（窓のある主役の壁）が画面の端へ流れるので、視点の振りに合わせて
+   注視点を少し横へずらし、構図全体の偏りを均す（実測で壁±0.24／床±0.03→壁±0.12／床±0.13に） */
+const camTargetEff = new THREE.Vector3(0, 0.75, -0.3);
+function updateCamTargetEff(){
+  camTargetEff.copy(camTarget);
+  camTargetEff.x += Math.sin(camAz) * 1.5;
+}
 document.getElementById('camL').addEventListener('click', () => swingCam(-1));
 document.getElementById('camR').addEventListener('click', () => swingCam(1));
 /* 部屋の角を投影し、画面いっぱい（余白ほぼなし）に収まる距離を決める。
@@ -53440,10 +53447,11 @@ function fitCamera(){
      横画面では今まで通り、画面いっぱいに少しはみ出す収め方 */
   const targetX = camera.aspect < 1 ? 0.97 : 1.2;
   const targetY = 1.2;
+  updateCamTargetEff();
   let d = 15;
   for (let i=0;i<14;i++){
-    camera.position.copy(camTarget).addScaledVector(camDirVec(), d);
-    camera.lookAt(camTarget);
+    camera.position.copy(camTargetEff).addScaledVector(camDirVec(), d);
+    camera.lookAt(camTargetEff);
     camera.updateMatrixWorld();
     camera.updateProjectionMatrix();
     let mx = 0, my = 0;
@@ -55700,7 +55708,7 @@ function animate(){
   if (camAz !== camAzGoal){
     camAz += (camAzGoal - camAz) * Math.min(1, dt*5);
     if (Math.abs(camAzGoal - camAz) < 0.002){ camAz = camAzGoal; fitCamera(); }
-    else { camera.position.copy(camTarget).addScaledVector(camDirVec(), camDist); camera.lookAt(camTarget); }
+    else { updateCamTargetEff(); camera.position.copy(camTargetEff).addScaledVector(camDirVec(), camDist); camera.lookAt(camTargetEff); }
   }
   for (const f of lifeTickers) f(t);
   renderer.render(scene, camera);
