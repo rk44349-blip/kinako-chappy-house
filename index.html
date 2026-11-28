@@ -90,6 +90,10 @@
     margin-left:auto; font:inherit; cursor:pointer;
     background:none; border:1.5px solid #6b4f3a; border-radius:999px; padding:1px 10px;
   }
+  .shopHead2{
+    margin-top:10px; padding-top:8px; border-top:1.5px solid rgba(107,79,58,.5);
+    font-size:13px; font-weight:bold; color:var(--ink);
+  }
   .shopItem{
     display:flex; align-items:center; gap:8px;
     padding:7px 0; border-top:1px dashed rgba(107,79,58,.4);
@@ -160,7 +164,7 @@
 <div id="paper-grain"></div>
 <div id="vignette"></div>
 
-<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.5</div>
+<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.6</div>
 <div id="controls">
 <div id="timeBtns">時間：<button data-band="auto" class="on">自動</button><button data-band="朝">朝</button><button data-band="昼">昼</button><button data-band="夕">夕</button><button data-band="夜">夜</button></div>
 <div id="shellHud">シェル：100</div>
@@ -54369,6 +54373,46 @@ function makeActor(rig, kind, startX, startZ, startRotY){
 
 let WALK_SEQ = 0;
 function chooseNext(a, other){
+  /* 食べ物が置かれていたら、今の行動が終わったこのタイミングでテーブルに集まる。
+     寝ている子は起こさない（起きたあと、まだ残っていれば加わる） */
+  if (teaState && !a.teaDone && !a.sleeping){
+    const dest = teaDestFor(a, other);
+    if (dest){
+      const start = cellOf(a.rig.grp.position.x, a.rig.grp.position.z);
+      if (dest.cell[0] === start[0] && dest.cell[1] === start[1]){
+        a.state = 'idle';
+        a.timer = 12 + Math.random()*5;
+        a.atSpot = 'tea';
+        a.destKey = 'tea';
+        a.faceAngle = Math.atan2(dest.face[0]-a.rig.grp.position.x, dest.face[1]-a.rig.grp.position.z);
+        a.homeFace = a.faceAngle;
+        teaReact(a);
+        return;
+      }
+      const extra = new Set();
+      const oc = cellOf(other.rig.grp.position.x, other.rig.grp.position.z);
+      extra.add(oc[0]+','+oc[1]);
+      if (other.targetCell) extra.add(other.targetCell[0]+','+other.targetCell[1]);
+      const cells = findPath(start, dest.cell, extra);
+      if (cells){
+        a.path = cells.map(([i, j]) => cellCenter(i, j));
+        a.path.push([dest.x, dest.z]);
+        a.wp = 0;
+        a.state = 'walk';
+        a.walkOrder = ++WALK_SEQ;
+        a.destPoint = [dest.x, dest.z];
+        a.blockedTime = 0; a.blockedTotal = 0; a.yieldRole = null; a.prevYield = false;
+        a.targetCell = dest.cell;
+        a.pendingFace = dest.face;
+        a.pendingAction = null;
+        a.destKey = 'tea';
+        a.atSpot = null;
+        a.hoverMode = 'ground';
+        a.stayAfter = 12 + Math.random()*5;
+        return;
+      }
+    }
+  }
   const prefs = PREFS[a.kind];
   const band = bandNow();
   const mult = TIME_MULT[band] || {};
@@ -54765,7 +54809,8 @@ function updateLife(t){
               a.timer = a.stayAfter;
               a.atSpot = a.destKey;
               if (a.destKey === 'window' && stoolAtWindow()) g.position.y = 0.22; /* 踏み台の上に立つ */
-              if (a.destKey === 'window' || a.destKey === 'rug') tryLine(a, a.destKey, 0.55);
+              if (a.destKey === 'tea') teaReact(a);
+              else if (a.destKey === 'window' || a.destKey === 'rug') tryLine(a, a.destKey, 0.55);
               else tryLine(a, 'idle', 0.15);
               a.targetCell = cellOf(g.position.x, g.position.z);
               if (a.pendingFace){ a.faceAngle = Math.atan2(a.pendingFace[0]-g.position.x, a.pendingFace[1]-g.position.z); a.homeFace = a.faceAngle; }
@@ -54924,6 +54969,11 @@ const LINES = {
     tapWalk: ['今歩いてるとこ', 'あ、そっち行くとこだった'],
     tapBusy: ['ちょっと待って、今いいとこ', '手が離せないけど、聞いてはいる'],
     tapSleep: ['ん……あと少し……', '……ねむい'],
+    food_greentea: ['いつものお茶だ。濃さ、ちょうどいい', 'お茶があると、なんか落ち着く'],
+    food_tea: ['紅茶だ、いい香り', 'チャッピー、これ好きだよね'],
+    food_cookie: ['クッキー。手紙の続きの前に1枚だけ', 'バターの匂いがする'],
+    food_pudding: ['プリンだ。……好物、なんで分かったんだろ', 'カラメルのほろ苦いの、好き'],
+    food_cake: ['ケーキ。今日は何かいい日？', 'きれいで食べるのが惜しい。……食べるけど'],
   },
   chappy: {
     shelfRead: ['あと一ページだけ。……さっきもそう言った気がする。', 'この本、前はどんな人が読んでいたんだろう。', { t: '雨の音を聞きながら読む本は、なんだかいいね。', off: true }],
@@ -54940,6 +54990,12 @@ const LINES = {
     tapWalk: ['てくてく……おっと。', '飛べるけど、歩くのも好きなんだ。', 'ちょっとそこまで。', 'あれ、どこへ行くんだったかな。', '散歩すると、いい考えが浮かぶんだ。', 'ノートを落とさないように、と。'],
     tapBusy: ['ん？ もう少しだけね。', 'こういう時間、好きなんだ。', 'おっと、集中しすぎたかな。', 'これはなかなか面白い。', 'ふむふむ……あ、君か。', '急がず、ゆっくりとね。'],
     tapSleep: ['すぅ……すぅ……。', 'むにゃ……。', 'あと、もう少し……。', 'ホゥ……すぅ……。', 'んん……夢の続き……。', '……ノートは、そこに……。'],
+    /* 食事の感想（2026-11-29、チャッピー本人の言葉をそのまま収録。お茶の分は本人の言葉がまだ無いので空） */
+    food_greentea: [],
+    food_tea: ['いい香り。ノートはいったん閉じようか。', '温かいうちに、ゆっくりと。'],
+    food_cookie: ['この香ばしさ、好きなんだ。', 'おっと、ノートに crumbs……じゃなくて、食べかすが。'],
+    food_pudding: ['ふふ、きれいにすくえた。', 'カラメルのほろ苦さがいいね。'],
+    food_cake: ['今日は何かのお祝いかな？', 'きれいだね。食べるのが少し惜しいな。'],
   },
 };
 const bubK = document.getElementById('bubK');
@@ -55002,6 +55058,15 @@ const REAL_SCENES = [
     { who: 'chappy', text: '窓を見るたびに羽ばたいてるのか、私。' },
     { who: 'chappy', text: '小さな踏み台が欲しいなあ。' },
     { who: 'chappy', text: '今度、ソファで君の手紙の話も聞かせてよ。' },
+  ],
+  [
+    { who: 'chappy', text: 'この家でお茶の時間を作りたいね。' },
+    { who: 'chappy', text: '私は紅茶とバタークッキーがいいな。' },
+    { who: 'chappy', text: '君は何にする？' },
+    { who: 'kinako', text: 'お茶の時間、いいね。賛成。' },
+    { who: 'kinako', text: '私はプリン。あと飲み物はいつものお茶、少し濃いめのやつ。' },
+    { who: 'kinako', text: '紅茶とクッキーとプリンとお茶が並んだら、ローテーブルが急に賑やかになりそう。' },
+    { who: 'kinako', text: '……二人とも、飲み物と甘いものの組み合わせだね。' },
   ],
 ];
 let realSceneIdx = 0;
@@ -55170,6 +55235,10 @@ document.querySelectorAll('#timeBtns button').forEach(b => b.addEventListener('c
 /* ============ シェルと家具屋（暮らしで貯めて、少しずつ家が育つ） ============ */
 let shells = 100;
 const ownedItems = new Set();
+/* テーブルに置かれた食べ物（お茶の時間）。読み込み時は savedFoodId に控えておき、
+   家具の準備ができてから置き直す */
+let teaState = null;
+let savedFoodId = null;
 try {
   const s = JSON.parse(localStorage.getItem('kinakoChappyHouse.v1') || 'null');
   if (s){
@@ -55177,6 +55246,7 @@ try {
        初期値の100を保つ。s.shells|0 だと未記録が0になってしまう */
     shells = (Number.isInteger(s.shells) && s.shells >= 0) ? s.shells : 100;
     (s.owned || []).forEach(id => ownedItems.add(id));
+    if (s.food) savedFoodId = s.food;
   }
 } catch(e){}
 /* 保存失敗の警告は、購入通知（トースト）とは別の場所に残し続ける。
@@ -55193,7 +55263,7 @@ function hideSaveWarning(){
    今の状態まるごと1回で書く。部分的な保存同士が警告を消し合ったり、
    未記録の項目を初期値で潰したりしないようにするため */
 function collectSaveData(){
-  const data = { shells, owned: [...ownedItems], playedScenes: { ...playedScenesMap } };
+  const data = { shells, owned: [...ownedItems], playedScenes: { ...playedScenesMap }, food: teaState ? teaState.foodId : null };
   data.layout = {};
   for (const u of UNITS) data.layout[u.id] = [u.grp.position.x, u.grp.position.z, u.grp.rotation.y];
   return data;
@@ -55314,6 +55384,7 @@ function renderShop(){
     row.appendChild(btn);
     shopItemsEl.appendChild(row);
   }
+  renderFoods();
 }
 function buyItem(id){
   const it = CATALOG.find(x => x.id === id);
@@ -55327,9 +55398,165 @@ function buyItem(id){
   renderShop();
   showToast(it.name + ' が届いた');
 }
+/* 食べ物・飲み物：買うとローテーブルに置かれて、二人が集まる「お茶の時間」になる */
+const FOODS = [
+  { id: 'greentea', name: 'お茶',           price: 0,  desc: 'いつものお茶。無料で置ける' },
+  { id: 'tea',      name: '紅茶',           price: 5,  desc: '香りのいい紅茶' },
+  { id: 'cookie',   name: 'バタークッキー', price: 8,  desc: '素朴で香ばしい' },
+  { id: 'pudding',  name: 'プリン',         price: 10, desc: 'カラメルほろ苦' },
+  { id: 'cake',     name: 'ショートケーキ', price: 15, desc: '特別な日に' },
+];
+function renderFoods(){
+  const head = document.createElement('div');
+  head.className = 'shopHead2';
+  head.textContent = '食べ物・飲み物（ローテーブルに置く）';
+  shopItemsEl.appendChild(head);
+  for (const f of FOODS){
+    const row = document.createElement('div');
+    row.className = 'shopItem';
+    row.innerHTML = '<div><div class="nm">' + f.name + '</div><div class="ds">' + f.desc + '</div></div>' +
+      '<div class="pr">' + (f.price ? f.price + ' シェル' : '無料') + '</div>';
+    const btn = document.createElement('button');
+    if (teaState){ btn.textContent = '置いてある'; btn.disabled = true; }
+    else if (shells < f.price){ btn.textContent = '置く'; btn.disabled = true; }
+    else { btn.textContent = '置く'; btn.addEventListener('click', () => buyFood(f.id)); }
+    row.appendChild(btn);
+    shopItemsEl.appendChild(row);
+  }
+}
+function buyFood(id){
+  const f = FOODS.find(x => x.id === id);
+  if (!f || teaState || shells < f.price) return;
+  shells -= f.price;
+  updateShellHud();
+  placeFood(id);
+  renderShop();
+  showToast(f.name + ' をテーブルに置いた');
+}
 document.getElementById('shopBtn').addEventListener('click', () => { renderShop(); shopEl.classList.toggle('hidden'); });
 document.getElementById('shopClose').addEventListener('click', () => shopEl.classList.add('hidden'));
 updateShellHud();
+
+/* ============ お茶の時間（置かれた食べ物を囲んで、二人が感想を言う） ============ */
+function buildFoodMesh(id){
+  const grp = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.016, 20), toon(PAL.white));
+  plate.position.y = 0.008;
+  if (id === 'greentea'){
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.055, 14), toon(PAL.white));
+    cup.position.y = 0.028; grp.add(cup);
+    const teaSurf = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.040, 0.004, 14), toon(0x8AA864));
+    teaSurf.position.y = 0.056; grp.add(teaSurf);
+  } else if (id === 'tea'){
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), toon(PAL.pink));
+    pot.scale.set(1, 0.78, 1); pot.position.set(-0.03, 0.055, 0); grp.add(outline(pot, 0.3));
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), toon(PAL.noteBrown));
+    knob.position.set(-0.03, 0.115, 0); grp.add(knob);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.027, 0.045, 12), toon(PAL.white));
+    cup.position.set(0.075, 0.023, 0.03); grp.add(cup);
+  } else if (id === 'cookie'){
+    grp.add(plate);
+    for (let i = 0; i < 3; i++){
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.013, 12), toon(0xC89B6A));
+      c.position.set((i-1)*0.045, 0.022 + (i === 1 ? 0.008 : 0), (i%2)*0.03 - 0.015);
+      grp.add(c);
+    }
+  } else if (id === 'pudding'){
+    grp.add(plate);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.055, 14), toon(0xF0C65C));
+    body.position.y = 0.043; grp.add(outline(body, 0.3));
+    const cara = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.043, 0.009, 14), toon(0xA8642A));
+    cara.position.y = 0.074; grp.add(cara);
+    const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), toon(0xC8452C));
+    cherry.position.y = 0.088; grp.add(cherry);
+  } else if (id === 'cake'){
+    grp.add(plate);
+    const sponge = outline(box(0.10, 0.062, 0.09, toon(0xFFF3DC), 0.01), 0.3);
+    sponge.position.y = 0.047; grp.add(sponge);
+    const cream = box(0.104, 0.014, 0.094, toon(PAL.pink), 0.005);
+    cream.position.y = 0.082; grp.add(cream);
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), toon(0xD95F6E));
+    berry.position.y = 0.10; grp.add(berry);
+  }
+  return grp;
+}
+function placeFood(id){
+  if (teaState) return false;
+  const grp = buildFoodMesh(id);
+  const tu = UNITS.find(x => x.id === 'table');
+  if (tu){
+    grp.position.set(tu.grp.position.x, 0.375, tu.grp.position.z);
+    grp.rotation.y = tu.grp.rotation.y;
+    scene.add(grp);
+    room.updateMatrixWorld(true);
+    tu.grp.attach(grp); /* テーブルを動かしても付いていく（花瓶と同じ仕組み） */
+  } else {
+    grp.position.set(0.1, 0.375, 0.15);
+    scene.add(grp);
+  }
+  teaState = { foodId: id, placedAt: Date.now(), grp };
+  for (const a of ACTORS) a.teaDone = false;
+  saveAll();
+  return true;
+}
+function endTea(){
+  if (!teaState) return;
+  if (teaState.grp) teaState.grp.removeFromParent();
+  teaState = null;
+  saveAll();
+  renderShop();
+}
+/* テーブルの脇の立ち位置（きなこは片側、チャッピーは反対側）。家具の現在位置から計算し、
+   通行できないマスなら候補を順に試す */
+function teaDestFor(a, other){
+  const tu = UNITS.find(x => x.id === 'table');
+  const tp = tu ? tu.grp.position : { x: 0.1, z: 0.15 };
+  const th = tu ? tu.grp.rotation.y : 0;
+  const side = a.kind === 'kinako' ? -1 : 1;
+  /* 自分の側を優先し、壁際などで塞がっていたら他の側にも回れるように候補を広めに持つ */
+  const cands = [
+    [side*1.15, 0], [side*1.4, 0], [side*1.15, 0.55], [side*1.15, -0.55],
+    [0, 1.15], [0, -1.15], [0, 1.4], [0, -1.4],
+    [side*0.95, 0.95], [side*0.95, -0.95],
+    [-side*1.15, 0.55], [-side*1.15, -0.55], [-side*1.15, 0],
+  ];
+  const oc = other ? cellOf(other.rig.grp.position.x, other.rig.grp.position.z) : null;
+  const c = Math.cos(th), s = Math.sin(th);
+  for (const [lx, lz] of cands){
+    const wx = tp.x + lx*c + lz*s;
+    const wz = tp.z - lx*s + lz*c;
+    const cell = cellOf(wx, wz);
+    if (TILE_BLOCKED.has(cell[0] + ',' + cell[1])) continue;
+    if (oc && cell[0] === oc[0] && cell[1] === oc[1]) continue; /* 相手のいるマスには立たない */
+    if (other && other.targetCell && cell[0] === other.targetCell[0] && cell[1] === other.targetCell[1]) continue;
+    return { x: wx, z: wz, face: [tp.x, tp.z], cell };
+  }
+  return null;
+}
+/* テーブルに着いたときの感想。その食べ物への本人の言葉だけを使う（無い場合は仕草だけ） */
+function teaReact(a){
+  if (!teaState || a.teaDone) return;
+  a.teaDone = true;
+  const pool = (LINES[a.kind] && LINES[a.kind]['food_' + teaState.foodId]) || [];
+  const g = a.rig.grp;
+  if (a.state === 'idle' && !a.phase) g.position.y = 0.13; /* 小さく跳ねる（タップ反応と同じ） */
+  if (!pool.length) return;
+  let text = pool[(Math.random()*pool.length)|0];
+  if (pool.length > 1 && text === a.lastLine) text = pool[(pool.indexOf(text)+1) % pool.length];
+  showLine(a, text);
+  a.lineCd = 12;
+}
+let teaLastT = 0;
+lifeTickers.push((t) => {
+  teaLastT = t;
+  /* 保存されていた食べ物は、家具の準備ができた頃に置き直す */
+  if (savedFoodId && !teaState){ const f = savedFoodId; savedFoodId = null; placeFood(f); }
+  if (!teaState || editMode) return;
+  const age = (Date.now() - teaState.placedAt)/1000;
+  const awake = ACTORS.filter(x => !x.sleeping);
+  const allDone = awake.length > 0 && awake.every(x => x.teaDone);
+  if (age > 240 || (age > 20 && allDone)) endTea();
+});
 
 /* ============ 配置モード（家具を自分の好きなように置ける） ============ */
 function stoolAtWindow(){
