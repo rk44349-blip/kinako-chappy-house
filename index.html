@@ -205,7 +205,7 @@
 <div id="paper-grain"></div>
 <div id="vignette"></div>
 
-<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.9.1</div>
+<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.9.2</div>
 <div id="controls">
 <div id="timeBtns">時間：<button data-band="auto" class="on">自動</button><button data-band="朝">朝</button><button data-band="昼">昼</button><button data-band="夕">夕</button><button data-band="夜">夜</button></div>
 <div id="weatherBtns">天気：<button data-w="auto" class="on">自動</button><button data-w="sunny">晴れ</button><button data-w="cloudy">曇り</button><button data-w="rain">雨</button></div>
@@ -55356,6 +55356,7 @@ function validSaveShape(o){
   const KEYS = ['shells', 'owned', 'layout', 'letters', 'outfit', 'playedScenes', 'food'];
   if (!KEYS.some(k => o[k] !== undefined)) return false;
   if (o.shells !== undefined && !(Number.isInteger(o.shells) && o.shells >= 0)) return false;
+  if (o.grant500 !== undefined && typeof o.grant500 !== 'boolean') return false;
   if (o.owned !== undefined && !(Array.isArray(o.owned) && o.owned.every(id => typeof id === 'string'))) return false;
   if (o.layout !== undefined){
     if (typeof o.layout !== 'object' || o.layout === null || Array.isArray(o.layout)) return false;
@@ -55780,6 +55781,7 @@ const ownedItems = new Set();
    家具の準備ができてから置き直す */
 let teaState = null;
 let savedFoodId = null;
+let grant500Done = false; /* 一度だけのシェル500付与（Ver.0.9.2）を受けたかどうか */
 let teaSeq = 0; /* 食事ごとの番号。古い食事への歩行が、新しい食事への参加と混ざらないように */
 try {
   const s = SAVE_DATA;
@@ -55789,8 +55791,18 @@ try {
     shells = (Number.isInteger(s.shells) && s.shells >= 0) ? s.shells : 100;
     (s.owned || []).forEach(id => ownedItems.add(id));
     if (s.food) savedFoodId = s.food;
+    if (s.grant500) grant500Done = true;
   }
 } catch(e){}
+/* Rikiの希望で、一度だけシェルを500足す。記録があり、保存できる状態の時だけ。
+   受け取りは最後の初期化が済んでから保存と通知を行う（grant500Applied） */
+function applyGrant500(){
+  if (!SAVE_DATA || SAVE_BLOCKED || grant500Done) return false;
+  shells += 500;
+  grant500Done = true;
+  return true;
+}
+const grant500Applied = applyGrant500();
 /* 保存失敗の警告は、購入通知（トースト）とは別の場所に残し続ける。
    保存が成功したら消す */
 function noteSaveFailure(){
@@ -55807,7 +55819,7 @@ let selUnit = null, selHelper = null, dragInfo = null;
    今の状態まるごと1回で書く。部分的な保存同士が警告を消し合ったり、
    未記録の項目を初期値で潰したりしないようにするため */
 function collectSaveData(){
-  const data = { shells, owned: [...ownedItems], playedScenes: { ...playedScenesMap }, food: teaState ? teaState.foodId : savedFoodId, /* まだ復元されていない食べ物も記録に残す */
+  const data = { shells, grant500: grant500Done, owned: [...ownedItems], playedScenes: { ...playedScenesMap }, food: teaState ? teaState.foodId : savedFoodId, /* まだ復元されていない食べ物も記録に残す */
     letters: { riki: [...rikiRead], actor: { kinako: [...actorRead.kinako], chappy: [...actorRead.chappy] }, notes: rikiNotes, noteSeen: { kinako: [...noteSeen.kinako], chappy: [...noteSeen.chappy] }, noteSeq },
     outfit: (typeof outfit !== 'undefined') ? { ...outfit } : null };
   data.layout = {};
@@ -55815,32 +55827,34 @@ function collectSaveData(){
   return data;
 }
 function saveAll(){
-  if (SAVE_BLOCKED){ noteSaveFailure(); return; }
+  if (SAVE_BLOCKED){ noteSaveFailure(); return false; }
   cancelActiveDrag(); /* どの経路の保存でも、未確定のドラッグ位置は保存しない */
   try {
     const payload = JSON.stringify(collectSaveData());
     const check = parseSaveRaw(payload);
-    if (!check || !validSaveShape(check)){ noteSaveFailure(); return; }
+    if (!check || !validSaveShape(check)){ noteSaveFailure(); return false; }
     /* 今のメインが正常な時だけ、それをバックアップへ回す。
        メインが壊れている時はバックアップに触らない */
     let cur = null, curReadErr = false;
     try { cur = localStorage.getItem(SAVE_KEY); } catch(e){ curReadErr = true; }
     /* 今のメインを読めない時は、状態が分からないので上書きしない */
-    if (curReadErr){ noteSaveFailure(); return; }
+    if (curReadErr){ noteSaveFailure(); return false; }
     const curObj = parseSaveRaw(cur);
     if (curObj && validSaveShape(curObj)){
       /* バックアップへ回すのに失敗したら、今回の保存自体を中断する（二重保存できていない状態でメインだけ進めない） */
       try { localStorage.setItem(SAVE_BAK_KEY, cur); }
-      catch(e){ noteSaveFailure(); return; }
+      catch(e){ noteSaveFailure(); return false; }
     }
     localStorage.setItem(SAVE_KEY, payload);
     hideSaveWarning();
-  } catch(e){ noteSaveFailure(); }
+    return true;
+  } catch(e){ noteSaveFailure(); return false; }
 }
 function saveHouse(){ saveAll(); }
 /* 起動時の保存状態の通知（バックアップから復元できた／両方読めなかった） */
 setTimeout(() => {
   if (SAVE_RECOVERED) showToast('記録をバックアップから復元したよ');
+  if (grant500Applied && saveAll()) showToast('シェルを500受け取ったよ'); /* 保存できなかった時は通知しない（次の保存で残高と印が一緒に残る） */
   if (SAVE_BLOCKED){
     const el = document.getElementById('saveWarn');
     if (el){ el.textContent = '記録が読み込めなかった。元の記録は消さずに残してある'; el.classList.add('on'); }
