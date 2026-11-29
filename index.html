@@ -47,6 +47,13 @@
   body.night #controls{ color:#F6E8CF; }
   #title b{ font-size:15px; }
   #timeBtns{ margin-top:6px; font-size:12px; }
+  #weatherBtns{ margin-top:4px; font-size:12px; }
+  #weatherBtns button{
+    font-size:12px; padding:2px 8px; margin-right:3px;
+    border:1px solid #6B4F3A; border-radius:9px;
+    background:#FFFDF8; color:#6B4F3A; opacity:0.55; cursor:pointer;
+  }
+  #weatherBtns button.on{ opacity:1; background:#A9C6D8; }
   #timeBtns button{
     font:inherit; cursor:pointer; margin-right:4px;
     background:#FFFDF8; color:#4a3826;
@@ -199,6 +206,7 @@
 <div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.8</div>
 <div id="controls">
 <div id="timeBtns">時間：<button data-band="auto" class="on">自動</button><button data-band="朝">朝</button><button data-band="昼">昼</button><button data-band="夕">夕</button><button data-band="夜">夜</button></div>
+<div id="weatherBtns">天気：<button data-w="auto" class="on">自動</button><button data-w="sunny">晴れ</button><button data-w="cloudy">曇り</button><button data-w="rain">雨</button></div>
 <div id="shellHud">シェル：100</div>
 <span id="weatherHud"></span><button id="soundBtn">音：切</button>
 <button id="shopBtn">家具屋</button><button id="mailBtn">手紙</button><button id="editBtn">配置モード</button>
@@ -53694,6 +53702,9 @@ function weatherToday(){
   return r < 0.5 ? 'sunny' : r < 0.8 ? 'cloudy' : 'rain'; /* 晴れ50%／曇り30%／雨20%（チャッピーの提案） */
 }
 let weather = weatherToday();
+/* 天気の手動切替（変化を見たいというRikiの希望で仮設置。後で消す前提） */
+let weatherMode = 'auto';
+function weatherWanted(){ return weatherMode === 'auto' ? weatherToday() : weatherMode; }
 const WLABEL = { sunny: '晴れ', cloudy: '曇り', rain: '雨' };
 function mixHex(a, b, t){
   const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
@@ -55430,8 +55441,8 @@ function bandNow(){
 function updateTimeOfDay(t){
   const dt = Math.min(0.05, lastT4 ? t - lastT4 : 0.016);
   lastT4 = t;
-  /* 日付が変わったら天気も切り替える */
-  const w2 = weatherToday();
+  /* 日付が変わったら天気も切り替える（手動切替中はそちら優先） */
+  const w2 = weatherWanted();
   if (w2 !== weather){
     weather = w2;
     appliedBand = null;
@@ -55471,6 +55482,10 @@ function updateTimeOfDay(t){
   }
 }
 lifeTickers.push(updateTimeOfDay);
+document.querySelectorAll('#weatherBtns button').forEach(b => b.addEventListener('click', () => {
+  weatherMode = b.dataset.w;
+  document.querySelectorAll('#weatherBtns button').forEach(x => x.classList.toggle('on', x === b));
+}));
 document.querySelectorAll('#timeBtns button').forEach(b => b.addEventListener('click', () => {
   timeMode = b.dataset.band;
   appliedBand = null;
