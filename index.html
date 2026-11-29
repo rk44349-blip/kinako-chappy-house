@@ -205,7 +205,7 @@
 <div id="paper-grain"></div>
 <div id="vignette"></div>
 
-<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.9.2</div>
+<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.10.0</div>
 <div id="controls">
 <div id="timeBtns">時間：<button data-band="auto" class="on">自動</button><button data-band="朝">朝</button><button data-band="昼">昼</button><button data-band="夕">夕</button><button data-band="夜">夜</button></div>
 <div id="weatherBtns">天気：<button data-w="auto" class="on">自動</button><button data-w="sunny">晴れ</button><button data-w="cloudy">曇り</button><button data-w="rain">雨</button></div>
@@ -54203,40 +54203,40 @@ function kinakoHeadTex(closed=false){
   g.fill();
   if (!closed){
     /* 大きな縦長の目（黄色緑の虹彩＋黒い瞳＋ハイライト） */
-    for (const ex of [185, 327]){
+    for (const ex of [176, 336]){
       g.fillStyle = '#A8B84A';
-      g.beginPath(); g.ellipse(ex, 238, 34, 50, 0, 0, Math.PI*2); g.fill();
+      g.beginPath(); g.ellipse(ex, 245, 42, 62, 0, 0, Math.PI*2); g.fill();
       g.fillStyle = '#2b2b2b';
-      g.beginPath(); g.ellipse(ex, 240, 15, 27, 0, 0, Math.PI*2); g.fill();
+      g.beginPath(); g.ellipse(ex, 247, 17, 32, 0, 0, Math.PI*2); g.fill();
       g.fillStyle = '#FFFDF8';
-      g.beginPath(); g.arc(ex-11, 218, 10.5, 0, Math.PI*2); g.fill();
-      g.beginPath(); g.arc(ex+9, 254, 5, 0, Math.PI*2); g.fill();
+      g.beginPath(); g.arc(ex-12, 222, 11, 0, Math.PI*2); g.fill();
+      g.beginPath(); g.arc(ex+10, 262, 5.5, 0, Math.PI*2); g.fill();
     }
   } else {
     /* 閉じた目（下向きの弧） */
     g.strokeStyle = '#2b2b2b'; g.lineWidth = 7; g.lineCap = 'round';
-    for (const ex of [185, 327]){
-      g.beginPath(); g.arc(ex, 230, 26, Math.PI*0.15, Math.PI*0.85); g.stroke();
+    for (const ex of [176, 336]){
+      g.beginPath(); g.arc(ex, 238, 28, Math.PI*0.15, Math.PI*0.85); g.stroke();
     }
   }
   /* うっすらしたほっぺ */
-  g.fillStyle = 'rgba(242,169,160,0.30)';
-  for (const cx of [140, 372]){ g.beginPath(); g.ellipse(cx, 315, 24, 13, 0, 0, Math.PI*2); g.fill(); }
+  g.fillStyle = 'rgba(242,169,160,0.38)';
+  for (const cx of [150, 362]){ g.beginPath(); g.ellipse(cx, 322, 26, 14, 0, 0, Math.PI*2); g.fill(); }
   /* 小さなピンクの鼻 */
   g.fillStyle = '#F2A9A0';
   g.beginPath();
-  g.moveTo(256-12, 314); g.lineTo(256+12, 314); g.lineTo(256, 328); g.closePath(); g.fill();
+  g.moveTo(256-11, 322); g.lineTo(256+11, 322); g.lineTo(256, 335); g.closePath(); g.fill();
   /* 小さなωの口 */
   g.strokeStyle = '#3A3A3A'; g.lineWidth = 4.5; g.lineCap = 'round';
-  g.beginPath(); g.arc(256-11, 330, 10, Math.PI*0.1, Math.PI*0.9); g.stroke();
-  g.beginPath(); g.arc(256+11, 330, 10, Math.PI*0.1, Math.PI*0.9); g.stroke();
+  g.beginPath(); g.arc(256-10, 338, 9.5, Math.PI*0.1, Math.PI*0.9); g.stroke();
+  g.beginPath(); g.arc(256+10, 338, 9.5, Math.PI*0.1, Math.PI*0.9); g.stroke();
   /* 細いひげ */
   g.strokeStyle = 'rgba(255,253,248,0.85)'; g.lineWidth = 3.5;
   for (const s of [-1, 1]){
     for (let i = 0; i < 3; i++){
-      const y0 = 322 + i*12;
+      const y0 = 330 + i*11;
       g.beginPath();
-      g.moveTo(256 + s*48, y0);
+      g.moveTo(256 + s*46, y0);
       g.quadraticCurveTo(256 + s*125, y0 - 6 + i*4, 256 + s*180, y0 - 12 + i*10);
       g.stroke();
     }
@@ -54285,50 +54285,66 @@ function sweaterTex(base = '#E9DDBF'){
 
 /* きなこ本体（頭は首元を軸に傾けられるようグループ化） */
 function buildKinako(){
+  /* リデザイン（Ver.0.10.0）：部屋のシーン画像を基準に、頭は大きすぎず・脚のある素体へ。
+     頭幅0.56を基準に、胴・脚・腕・耳・しっぽを仕様比率で組む */
   const grp = new THREE.Group();
   const swMat = new THREE.MeshToonMaterial({ map: sweaterTex(), gradientMap: gradientMap });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.25, 28, 22), swMat);
-  body.scale.set(1, 1.08, 0.92); body.position.y = 0.29; grp.add(body);
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.175, 0.13, 20), swMat);
-  collar.position.y = 0.55; grp.add(collar);
-  const headGrp = new THREE.Group(); headGrp.position.set(0, 0.60, 0); grp.add(headGrp);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 28, 22), swMat);
+  body.scale.set(0.607, 0.91, 0.56); body.position.y = 0.36; grp.add(body);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.13, 0.11, 20), swMat);
+  collar.position.y = 0.53; grp.add(collar);
+  const headGrp = new THREE.Group(); headGrp.position.set(0, 0.515, 0); grp.add(headGrp);
   const texOpen = kinakoHeadTex(false), texClosed = kinakoHeadTex(true);
   const headMat = new THREE.MeshToonMaterial({ map: texOpen, gradientMap: gradientMap });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.295, 40, 28), headMat);
-  head.scale.set(1.06, 0.94, 0.98);
-  head.position.y = 0.12; headGrp.add(head);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 40, 28), headMat);
+  head.scale.set(1.0, 0.92, 0.92);
+  head.position.y = 0.255; headGrp.add(head);
   const ears = [];
+  const legs = [];
   for (const s of [-1, 1]){
     /* 耳は付け根を軸にして、頭にしっかり埋め込んで固定する（中心で回すと根元が外れて見える） */
     const pivot = new THREE.Group();
-    pivot.position.set(s*0.155, 0.335, 0);
-    pivot.rotation.z = -s*0.14;
+    pivot.position.set(s*0.145, 0.435, 0);
+    pivot.rotation.z = -s*0.12;
     headGrp.add(pivot);
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.27, 16), toon(PAL.ink));
-    ear.position.y = 0.10;
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.25, 16), toon(PAL.ink));
+    ear.position.y = 0.085;
     pivot.add(outline(ear, 0.25));
-    ears.push({ mesh: pivot, base: -s*0.14, s });
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.16, 12), toon(0xF6CFC8));
-    inner.position.set(0, 0.075, 0.028); inner.scale.z = 0.45; pivot.add(inner);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.14, 4, 10), swMat);
-    arm.position.set(s*0.245, 0.30, 0.03); arm.rotation.z = s*0.5; grp.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), toon(PAL.white));
-    hand.position.set(s*0.30, 0.185, 0.05); grp.add(hand);
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), toon(PAL.white));
-    foot.scale.set(1, 0.5, 1.35); foot.position.set(s*0.10, 0.03, 0.13); grp.add(foot);
+    ears.push({ mesh: pivot, base: -s*0.12, s });
+    /* 内耳は耳の前面の傾斜に沿わせた薄い楕円パッチ（円錐の中に埋もれない形） */
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), toon(0xF3B7B3));
+    inner.scale.set(0.62, 1.05, 0.30);
+    inner.position.set(0, 0.05, 0.058); inner.rotation.x = -0.398; pivot.add(inner);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.039, 0.09, 4, 10), swMat);
+    arm.position.set(s*0.155, 0.40, 0.02); arm.rotation.z = s*0.35; grp.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), toon(PAL.white));
+    hand.position.set(s*0.185, 0.295, 0.035); grp.add(hand);
+    /* 脚は黒、足先は白（素体の模様）。付け根のピボットで座る・歩く動きに使う */
+    const hip = new THREE.Group();
+    hip.position.set(s*0.082, 0.16, 0.01); grp.add(hip);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.08, 4, 10), toon(PAL.ink));
+    leg.position.set(0, -0.065, 0); hip.add(leg);
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), toon(PAL.white));
+    foot.scale.set(1, 0.5, 1.4); foot.position.set(0, -0.132, 0.065); hip.add(foot);
+    legs.push({ pivot: hip, s });
   }
+  /* しっぽは付け根を軸にする：グループを付け根に置き、形は付け根からの相対座標で作る。
+     白い先端も同じグループに入れて、揺れや寝る時の回転に一体で追従させる */
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.26, -0.2),
-    new THREE.Vector3(0.16, 0.12, -0.38),
-    new THREE.Vector3(0.33, 0.15, -0.36),
-    new THREE.Vector3(0.39, 0.29, -0.24),
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.15, -0.14, -0.17),
+    new THREE.Vector3(0.30, -0.12, -0.16),
+    new THREE.Vector3(0.35, 0.02, -0.07),
   ]);
-  const tail = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.042, 8), toon(PAL.ink));
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.30, -0.13);
+  const tailTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.036, 8), toon(PAL.ink));
+  tail.add(tailTube);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), toon(PAL.white));
+  tip.position.set(0.35, 0.02, -0.07); tail.add(tip);
   grp.add(tail);
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), toon(PAL.white));
-  tip.position.set(0.39, 0.29, -0.24); grp.add(tip);
   grp.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
-  return { grp, body, headGrp, ears, tail, faceMat: headMat, texOpen, texClosed, baseBodyScaleY: 1.08 };
+  return { grp, body, headGrp, ears, legs, tail, faceMat: headMat, texOpen, texClosed, baseBodyScaleY: 0.91 };
 }
 
 /* チャッピー本体（羽とノートを動かせるよう参照を返す） */
@@ -54735,17 +54751,17 @@ function actionPose(a){
       if (s.local && DYN.units.sofa){
         const u = DYN.units.sofa;
         const p = u.grp.localToWorld(new THREE.Vector3(s.local.x, 0, s.local.z));
-        return { x: p.x, z: p.z, y: 0.30, rotY: u.grp.rotation.y, rotX: 0, hop: 0.09 };
+        return { x: p.x, z: p.z, y: a.kind === 'kinako' ? 0.20 : 0.30, rotY: u.grp.rotation.y, rotX: 0, hop: 0.09 };
       }
-      return { x: s.x, z: s.z, y: 0.30, rotY: Math.PI/2, rotX: 0, hop: 0.09 };
+      return { x: s.x, z: s.z, y: a.kind === 'kinako' ? 0.20 : 0.30, rotY: Math.PI/2, rotX: 0, hop: 0.09 };
     }
     case 'deskWrite': {
       if (DYN.deskPoseLocal && DYN.units.deskSet){
         const u = DYN.units.deskSet;
         const p = u.grp.localToWorld(new THREE.Vector3(DYN.deskPoseLocal.x, 0, DYN.deskPoseLocal.z));
-        return { x: p.x, z: p.z, y: 0.30, rotY: u.grp.rotation.y + Math.PI, rotX: 0, hop: 0.05 };
+        return { x: p.x, z: p.z, y: 0.19, rotY: u.grp.rotation.y + Math.PI, rotX: 0, hop: 0.05 };
       }
-      return { x: -2.35, z: -1.92, y: 0.30, rotY: Math.PI, rotX: 0, hop: 0.05 };
+      return { x: -2.35, z: -1.92, y: 0.19, rotY: Math.PI, rotX: 0, hop: 0.05 };
     }
     case 'shelfRead': {
       const p = a.rig.grp.position;
@@ -54985,6 +55001,30 @@ function updateLife(t){
       a.rig.headGrp.rotation.x = sipPitch(a, t);
       /* 耳は頭と一体で固定する（独立して動かすと付け根が動いて見えるため） */
       a.rig.tail.rotation.y = (a.reactT > 0 ? 0.30 : 0.12)*Math.sin(t*0.9 + a.phaseRand);
+    }
+    /* きなこの脚と、寝る時のしっぽ：歩行では交互に振り、座る行動では前へ曲げる */
+    if (a.rig.legs){
+      let target = 0, swing = 0;
+      if (a.state === 'walk') swing = 0.38;
+      else if ((a.phase === 'mount' || a.phase === 'act' || a.phase === 'turnOut' || a.phase === 'dismount') && (a.pendingAction === 'sofaSit' || a.pendingAction === 'deskWrite')) target = -1.35;
+      for (const L of a.rig.legs){
+        const want = target + (swing ? swing*Math.sin(a.walkPhase + (L.s > 0 ? Math.PI : 0)) : 0);
+        L.pivot.rotation.x += (want - L.pivot.rotation.x)*Math.min(1, dt*10);
+      }
+    }
+    if (a.kind === 'kinako' && a.rig.tail){
+      /* 寝る時のしっぽは付け根を軸に体の横へ回す。回す量は体の倒れ具合に連動させつつ、
+         ベッドへ乗る前（向き直る間）から回し始め、降りてから戻すことで、
+         寝入り・起床の途中でも寝具を貫通しないようにする */
+      const s = Math.max(0, Math.min(1, -a.rig.grp.rotation.x/1.25));
+      let target = s;
+      if (a.pendingAction === 'sleep'){
+        if (a.phase === 'turnIn' || a.phase === 'mount' || a.phase === 'act' || a.phase === 'turnOut') target = 1;
+        else if (a.phase === 'dismount') target = Math.max(s, 1 - 0.7*Math.max(0, Math.min(1, (a.phaseT/0.7 - 0.5)/0.5)));
+      }
+      a.tailCurl = (a.tailCurl || 0) + (target - (a.tailCurl || 0))*Math.min(1, dt*5);
+      a.rig.tail.rotation.x = -1.2*a.tailCurl;
+      if (a.tailCurl > 0.01) a.rig.tail.rotation.y = -1.4*a.tailCurl;
     }
     /* チャッピー：羽をぱたぱた＋体の小さな揺れ */
     if (a.rig.wings && !a.sleeping){
@@ -56588,8 +56628,8 @@ function buildGlassesMesh(){
 }
 const kActorRef = ACTORS.find(a => a.kind === 'kinako');
 const cActorRef = ACTORS.find(a => a.kind === 'chappy');
-const kinakoScarfMesh = buildScarfMesh(0xC96A5E, 0.185, 0.045, [0.09, -0.05, 0.175]);
-kinakoScarfMesh.position.set(0, 0.50, 0);
+const kinakoScarfMesh = buildScarfMesh(0xC96A5E, 0.15, 0.048, [0.085, -0.055, 0.155]);
+kinakoScarfMesh.position.set(0, 0.505, 0);
 if (kActorRef) kActorRef.rig.grp.add(kinakoScarfMesh);
 const chappyScarfMesh = buildScarfMesh(0x2E4A6B, 0.24, 0.045, [-0.15, -0.04, 0.185]);
 chappyScarfMesh.position.set(0, 0.16, 0);
