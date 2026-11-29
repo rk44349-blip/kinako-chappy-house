@@ -203,7 +203,7 @@
 <div id="paper-grain"></div>
 <div id="vignette"></div>
 
-<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.8</div>
+<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.9</div>
 <div id="controls">
 <div id="timeBtns">時間：<button data-band="auto" class="on">自動</button><button data-band="朝">朝</button><button data-band="昼">昼</button><button data-band="夕">夕</button><button data-band="夜">夜</button></div>
 <div id="weatherBtns">天気：<button data-w="auto" class="on">自動</button><button data-w="sunny">晴れ</button><button data-w="cloudy">曇り</button><button data-w="rain">雨</button></div>
@@ -54267,10 +54267,10 @@ function chappyBodyTex(closed=false){
   t.anisotropy = 4;
   return t;
 }
-function sweaterTex(){
+function sweaterTex(base = '#E9DDBF'){
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#E9DDBF'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
   g.fillStyle = 'rgba(168,146,102,0.35)';
   for (let x = 0; x < 256; x += 18) g.fillRect(x, 0, 5, 256);
   const t = new THREE.CanvasTexture(c);
@@ -54447,6 +54447,8 @@ const ACTKEYS = {
   shelfRead: { spot: 'shelf', who: 'chappy', dur: [12, 20] },
   sofaSit:   { spot: 'sofa', dur: [10, 18] },
   sleep:     { spot: 'bed', dur: [14, 24] },
+  globeLook:   { spot: 'globe', dur: [8, 14], need: 'globe' },
+  radioListen: { spot: 'radio', dur: [10, 16], need: 'radio' },
 };
 /* 時間帯で行動の傾向が変わる（夜はよく寝る、朝は窓辺、夕方は窓とソファ） */
 const TIME_MULT = {
@@ -54457,8 +54459,8 @@ const TIME_MULT = {
 };
 /* 好みの重み付け */
 const PREFS = {
-  kinako: [ ['deskWrite',24], ['window',18], ['wander',14], ['rug',12], ['sofaSit',14], ['together',12], ['sleep',6] ],
-  chappy: [ ['shelfRead',27], ['rug',18], ['sofaSit',15], ['wander',12], ['window',10], ['sleep',8], ['together',10] ],
+  kinako: [ ['deskWrite',24], ['window',18], ['wander',14], ['rug',12], ['sofaSit',14], ['together',12], ['sleep',6], ['radioListen',9], ['globeLook',8] ],
+  chappy: [ ['shelfRead',27], ['rug',18], ['sofaSit',15], ['wander',12], ['window',10], ['sleep',8], ['together',10], ['globeLook',9], ['radioListen',8] ],
 };
 /* ソファの座席（2人分）とベッドの使用状況 */
 const SEATS = [
@@ -54649,6 +54651,7 @@ function chooseNext(a, other){
     if (ACTKEYS[key]){
       const def = ACTKEYS[key];
       if (def.who && def.who !== a.kind) continue;
+      if (def.need && !ownedItems.has(def.need)) continue; /* その家具が届いてから */
       if (key === 'sofaSit' && !SEATS.some(s => !s.by)) continue;
       if (key === 'sleep' && bedBy) continue;
       action = key;
@@ -54746,6 +54749,18 @@ function actionPose(a){
       const fh = Math.atan2(sp.face[0]-p.x, sp.face[1]-p.z);
       return { x: p.x, z: p.z, y: 0, rotY: fh + Math.PI/2, rotX: 0, hop: 0 }; /* 本棚に向かわず、横向き（部屋の中心側）で読む */
     }
+    case 'globeLook': {
+      const p = a.rig.grp.position;
+      const sp = getSpot('globe');
+      const fh = Math.atan2(sp.face[0]-p.x, sp.face[1]-p.z);
+      return { x: p.x, z: p.z, y: 0, rotY: fh, rotX: 0, hop: 0 }; /* 地球儀の前に立って眺める */
+    }
+    case 'radioListen': {
+      const p = a.rig.grp.position;
+      const sp = getSpot('radio');
+      const fh = Math.atan2(sp.face[0]-p.x, sp.face[1]-p.z);
+      return { x: p.x, z: p.z, y: 0, rotY: fh, rotX: 0, hop: 0 }; /* ラジオの前に立って聴く */
+    }
     case 'sleep': {
       if (DYN.sleepPoseLocal && DYN.units.bed){
         const u = DYN.units.bed;
@@ -54820,7 +54835,7 @@ function startMount(a){
 function beginAct(a){
   a.phase = 'act';
   a.phaseT = 0;
-  tryLine(a, { deskWrite: 'deskWrite', shelfRead: 'shelfRead', sofaSit: 'sofaSit', sleep: 'sleepStart' }[a.pendingAction], 0.65);
+  tryLine(a, { deskWrite: 'deskWrite', shelfRead: 'shelfRead', sofaSit: 'sofaSit', sleep: 'sleepStart', globeLook: 'globeLook', radioListen: 'radioListen' }[a.pendingAction], 0.65);
   if (a.pendingAction === 'sleep'){
     a.sleeping = true;
     a.rig.faceMat.map = a.rig.texClosed;
@@ -54829,7 +54844,7 @@ function beginAct(a){
 }
 function startDismount(a){
   /* 暮らしの行動でシェルが少し貯まる */
-  const reward = { deskWrite: 2, shelfRead: 2, sofaSit: 1, sleep: 3 }[a.pendingAction] || 0;
+  const reward = { deskWrite: 2, shelfRead: 2, sofaSit: 1, sleep: 3, globeLook: 1, radioListen: 1 }[a.pendingAction] || 0;
   if (reward > 0) earnShells(reward);
   /* まず降りる側を向いてから降りる（寝ている場合は起き上がりながら） */
   const g = a.rig.grp;
@@ -55190,7 +55205,7 @@ const LINES = {
     together: ['チャッピー、その本もう3周目じゃない？'],
     sleepStart: ['目が重い。手紙の途中だけど、先に寝る'],
     wake: ['おはよう。まず窓、次にやかん'],
-    idle: ['座ってるだけの時間、嫌いじゃない'],
+    idle: ['座ってるだけの時間、嫌いじゃない', { t: '時計の針、ほんとに動いてる', own: 'clock' }],
     tap: ['なあに？', '呼んだ？', 'ん、どうかした？', 'はいはい、聞いてる'],
     tapWalk: ['今歩いてるとこ', 'あ、そっち行くとこだった'],
     tapBusy: ['ちょっと待って、今いいとこ', '手が離せないけど、聞いてはいる'],
@@ -55207,6 +55222,9 @@ const LINES = {
     /* 小さなイベント（Ver.0.8） */
     ev_bird: ['あ、鳥', '窓のとこ、鳥いる'],
     ev_ship: ['船、通ってる', '汽笛、聞こえた気がする'],
+    /* 家具を使う時間（Ver.0.9） */
+    globeLook: ['ここが私たちのいる港。……ちっちゃいな', '地球、まわってる。ほんとにゆっくり'],
+    radioListen: ['ラジオの時間', 'この音、部屋に合うね'],
   },
   chappy: {
     shelfRead: ['あと一ページだけ。……さっきもそう言った気がする。', 'この本、前はどんな人が読んでいたんだろう。', { t: '雨の音を聞きながら読む本は、なんだかいいね。', weather: 'rain' }],
@@ -55217,7 +55235,7 @@ const LINES = {
     together: ['ミューズ、何か面白いもの見つけた？'],
     sleepStart: ['フクロウなのに、もう眠い。'],
     wake: ['おはよう。まずは窓の外を見てこよう。'],
-    idle: ['あれ？　そもそも何を考えてたんだっけ。', { t: 'もう夕方か。今日は何をしようと思ってたんだっけ。', band: '夕' }, '何か食べようかな。パンとかないかな。'],
+    idle: ['あれ？　そもそも何を考えてたんだっけ。', { t: 'もう夕方か。今日は何をしようと思ってたんだっけ。', band: '夕' }, '何か食べようかな。パンとかないかな。', { t: 'もうこんな時間か。', own: 'clock' }],
     /* タップ反応の台詞（2026-11-28、チャッピー本人の言葉をそのまま収録） */
     tap: ['ん？ 呼んだ？', 'やあ。ちょうど考え事をしてたんだ。', 'ふふ、見つかった。', '今日は何をしようか。', '何もしない時間も、なかなかいいね。', 'おや、遊びに来たの？'],
     tapWalk: ['てくてく……おっと。', '飛べるけど、歩くのも好きなんだ。', 'ちょっとそこまで。', 'あれ、どこへ行くんだったかな。', '散歩すると、いい考えが浮かぶんだ。', 'ノートを落とさないように、と。'],
@@ -55236,6 +55254,9 @@ const LINES = {
     /* 小さなイベント（Ver.0.8、2026-11-29、チャッピー本人の言葉をそのまま収録） */
     ev_bird: ['お、ちっちゃい鳥。', 'どこから来たんだろ。'],
     ev_ship: ['あ、船が通ってる。', 'あの船、どこまで行くのかな。'],
+    /* 家具を使う時間（Ver.0.9、チャッピー本人の言葉をそのまま収録） */
+    globeLook: ['ここ、行ってみたいな。'],
+    radioMusic: ['この曲、いいね。'],
   },
 };
 const bubK = document.getElementById('bubK');
@@ -55257,7 +55278,7 @@ function tryLine(a, poolKey, prob=1){
   /* 台詞には条件を付けられる：band＝その時間帯だけ、off＝条件が揃うまで出さない（雨など） */
   const band = bandNow();
   const pool = raw.map(e => typeof e === 'string' ? { t: e } : e)
-                  .filter(e => !e.off && (!e.band || e.band === band) && (!e.weather || e.weather === weather))
+                  .filter(e => !e.off && (!e.band || e.band === band) && (!e.weather || e.weather === weather) && (!e.own || ownedItems.has(e.own)))
                   .map(e => e.t);
   if (!pool.length) return;
   let text = pool[(Math.random()*pool.length)|0];
@@ -55677,7 +55698,8 @@ function hideSaveWarning(){
    未記録の項目を初期値で潰したりしないようにするため */
 function collectSaveData(){
   const data = { shells, owned: [...ownedItems], playedScenes: { ...playedScenesMap }, food: teaState ? teaState.foodId : null,
-    letters: { riki: [...rikiRead], actor: { kinako: [...actorRead.kinako], chappy: [...actorRead.chappy] }, notes: rikiNotes, noteSeen: { kinako: [...noteSeen.kinako], chappy: [...noteSeen.chappy] }, noteSeq } };
+    letters: { riki: [...rikiRead], actor: { kinako: [...actorRead.kinako], chappy: [...actorRead.chappy] }, notes: rikiNotes, noteSeen: { kinako: [...noteSeen.kinako], chappy: [...noteSeen.chappy] }, noteSeq },
+    outfit: (typeof outfit !== 'undefined') ? { ...outfit } : null };
   data.layout = {};
   for (const u of UNITS) data.layout[u.id] = [u.grp.position.x, u.grp.position.z, u.grp.rotation.y];
   return data;
@@ -55710,6 +55732,9 @@ const CATALOG = [
   { id: 'vase',     name: '小さな花瓶',           price: 25, desc: 'ローテーブルの上に。花つき' },
   { id: 'cushion',  name: 'ピンクのクッション',   price: 30, desc: 'ソファの上に' },
   { id: 'painting', name: '絵「返事が届く前の港」', price: 60, desc: '右の壁に。夕暮れの港と灯台、小さな明かりの窓' },
+  { id: 'clock',    name: '壁掛け時計',           price: 70, desc: '奥の壁に。本物の日本時間で針が動く' },
+  { id: 'radio',    name: '小さなラジオ',         price: 65, desc: 'ローテーブルの上に。二人がそばで聴く' },
+  { id: 'globe',    name: '小さな地球儀',         price: 80, desc: 'ゆっくり回る。二人が眺める。置き場所は変えられる' },
 ];
 const itemMeshes = {};
 function buildStoolItem(){
@@ -55772,10 +55797,74 @@ function buildPaintingItem(){
   grp.rotation.y = -Math.PI/2;
   return grp;
 }
+let clockHands = null;
+function buildClockItem(){
+  const grp = new THREE.Group();
+  const rim = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.045, 28), toon(PAL.noteBrown)), 0.3);
+  rim.rotation.x = Math.PI/2; grp.add(rim);
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.052, 28), toon(0xFFFDF8));
+  face.rotation.x = Math.PI/2; grp.add(face);
+  for (let i = 0; i < 12; i++){
+    const a2 = i / 12 * Math.PI*2;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(i % 3 === 0 ? 0.014 : 0.008, 8, 6), toon(PAL.outline));
+    dot.position.set(Math.sin(a2)*0.165, Math.cos(a2)*0.165, 0.028); grp.add(dot);
+  }
+  const hourG = new THREE.Group(); hourG.position.z = 0.032;
+  const hh = box(0.024, 0.115, 0.012, toon(PAL.outline), 0.005); hh.position.y = 0.045; hourG.add(hh); grp.add(hourG);
+  const minG = new THREE.Group(); minG.position.z = 0.04;
+  const mh = box(0.016, 0.165, 0.01, toon(PAL.outline), 0.004); mh.position.y = 0.07; minG.add(mh); grp.add(minG);
+  const pin = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), toon(PAL.orange));
+  pin.position.z = 0.042; grp.add(pin);
+  clockHands = { hour: hourG, min: minG };
+  grp.position.set(-1.7, 2.18, -2.94);
+  return grp;
+}
+function buildRadioItem(){
+  const grp = new THREE.Group();
+  const bodyR = outline(box(0.30, 0.19, 0.13, toon(PAL.noteBrown), 0.03), 0.3);
+  bodyR.position.y = 0.095; grp.add(bodyR);
+  const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 18), toon(0x5A4632));
+  grille.rotation.x = Math.PI/2; grille.position.set(-0.07, 0.095, 0.068); grp.add(grille);
+  const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 14), toon(PAL.sweater));
+  dial.rotation.x = Math.PI/2; dial.position.set(0.075, 0.115, 0.068); grp.add(dial);
+  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 10), toon(PAL.orange));
+  knob.rotation.x = Math.PI/2; knob.position.set(0.075, 0.055, 0.068); grp.add(knob);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.34, 6), toon(PAL.ink));
+  ant.position.set(0.13, 0.33, 0); ant.rotation.z = -0.5; grp.add(ant);
+  grp.position.set(-0.28, 0.365, 0.15);
+  return grp;
+}
+let globeBallMesh = null;
+function buildGlobeItem(){
+  const grp = new THREE.Group();
+  const base = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.05, 18), toon(PAL.noteBrown)), 0.3);
+  base.position.y = 0.025; grp.add(base);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 10), toon(PAL.noteBrown));
+  pole.position.y = 0.15; grp.add(pole);
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#7FA8C9'; g.fillRect(0, 0, 128, 64);
+  g.fillStyle = '#8FAE6B';
+  for (const [x, y, r] of [[20,20,10],[34,26,7],[52,16,8],[70,30,11],[88,20,7],[104,28,9],[60,40,6],[24,42,6],[96,44,7]]){
+    g.beginPath(); g.ellipse(x, y, r, r*0.7, 0.4, 0, Math.PI*2); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const tilt = new THREE.Group();
+  globeBallMesh = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 18), new THREE.MeshToonMaterial({ map: tex, gradientMap: gradientMap }));
+  tilt.add(globeBallMesh);
+  tilt.position.y = 0.44; tilt.rotation.z = 0.28;
+  grp.add(tilt);
+  const sh = contactShadow(0.55, 0.55, 0.3); sh.position.y = 0.006; grp.add(sh);
+  grp.position.set(1.6, 0, -1.55);
+  return grp;
+}
 itemMeshes.stool = buildStoolItem();
 itemMeshes.vase = buildVaseItem();
 itemMeshes.cushion = buildCushionItem();
 itemMeshes.painting = buildPaintingItem();
+itemMeshes.clock = buildClockItem();
+itemMeshes.radio = buildRadioItem();
+itemMeshes.globe = buildGlobeItem();
 for (const id in itemMeshes){
   itemMeshes[id].visible = ownedItems.has(id);
   room.add(itemMeshes[id]);
@@ -55799,6 +55888,7 @@ function renderShop(){
     shopItemsEl.appendChild(row);
   }
   renderFoods();
+  renderWearables();
 }
 function buyItem(id){
   const it = CATALOG.find(x => x.id === id);
@@ -56299,9 +56389,219 @@ function addUnit(id, grp, rects, opts = {}){
   return u;
 }
 function registerShopUnit(id){
-  if (id !== 'stool' || UNITS.some(u => u.id === 'stool')) return;
-  addUnit('stool', itemMeshes.stool, [{ cx: 0, cz: 0, w: 0.56, d: 0.42 }], { noBlock: true });
+  if (id === 'stool'){
+    if (UNITS.some(u => u.id === 'stool')) return;
+    addUnit('stool', itemMeshes.stool, [{ cx: 0, cz: 0, w: 0.56, d: 0.42 }], { noBlock: true });
+  } else if (id === 'globe'){
+    if (UNITS.some(u => u.id === 'globe')) return;
+    const u = addUnit('globe', itemMeshes.globe, [{ cx: 0, cz: 0, w: 0.52, d: 0.52 }], { spotKey: 'globe' });
+    DYN.units.globe = u;
+    DYN.spotLocal.globe = { unit: 'globe', x: 0, z: 0.66, fx: 0, fz: 0 };
+    recomputeBlocked();
+  }
 }
+/* ============ 着せ替えと持ち物（Ver.0.9） ============ */
+/* 身につけるものは各自の好みで選んだ。買えば何度でも無料で着け外しできる */
+let outfit = { kScarf: false, kSweater: 'cream', cGlasses: false, cScarf: false, cNote: 'brown' };
+const SWEATER_TEX = { cream: sweaterTex('#E9DDBF'), blue: sweaterTex('#A9C6D8'), green: sweaterTex('#B9D3A8') };
+function buildScarfMesh(color, radius, tube, tailPos){
+  const grp = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, 24), toon(color));
+  ring.rotation.x = Math.PI/2; grp.add(ring);
+  const tail = outline(box(0.085, 0.16, 0.028, toon(color), 0.01), 0.3);
+  tail.position.set(tailPos[0], tailPos[1], tailPos[2]); tail.rotation.x = 0.12; grp.add(tail);
+  return grp;
+}
+function buildGlassesMesh(){
+  const grp = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0x6B4F3A });
+  for (const s of [-1, 1]){
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.0075, 8, 22), mat);
+    ring.position.set(s*0.105, 0, 0); grp.add(ring);
+  }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, 0.012), mat);
+  grp.add(bridge);
+  return grp;
+}
+const kActorRef = ACTORS.find(a => a.kind === 'kinako');
+const cActorRef = ACTORS.find(a => a.kind === 'chappy');
+const kinakoScarfMesh = buildScarfMesh(0xC96A5E, 0.155, 0.05, [0.08, -0.10, 0.13]);
+kinakoScarfMesh.position.set(0, 0.545, 0);
+if (kActorRef) kActorRef.rig.grp.add(kinakoScarfMesh);
+const chappyScarfMesh = buildScarfMesh(0x2E4A6B, 0.235, 0.042, [0.15, -0.115, 0.185]);
+chappyScarfMesh.position.set(0, 0.14, 0);
+if (cActorRef) cActorRef.rig.grp.add(chappyScarfMesh);
+const glassesMesh = buildGlassesMesh();
+glassesMesh.position.set(0, 0.15, 0.275);
+if (cActorRef) cActorRef.rig.body.add(glassesMesh);
+function applyOutfit(){
+  kinakoScarfMesh.visible = !!outfit.kScarf;
+  chappyScarfMesh.visible = !!outfit.cScarf;
+  glassesMesh.visible = !!outfit.cGlasses;
+  if (kActorRef && kActorRef.rig.body && kActorRef.rig.body.material){
+    const tex = SWEATER_TEX[outfit.kSweater] || SWEATER_TEX.cream;
+    if (kActorRef.rig.body.material.map !== tex){ kActorRef.rig.body.material.map = tex; kActorRef.rig.body.material.needsUpdate = true; }
+  }
+  if (cActorRef && cActorRef.rig.nbGrp && cActorRef.rig.nbGrp.children[0] && cActorRef.rig.nbGrp.children[0].material){
+    cActorRef.rig.nbGrp.children[0].material.color.set(outfit.cNote === 'green' ? 0x2E5A46 : PAL.noteBrown);
+  }
+}
+/* 着けたときの反応（チャッピーの分は本人の言葉） */
+const EQUIP_LINES = {
+  k_scarf: '赤いの、どう？',
+  k_sweater_blue: '水色のセーター、今日はこっち',
+  k_sweater_green: 'うす緑。なんか春みたい',
+  k_sweater_cream: 'いつものクリームに戻した',
+  c_glasses: 'お、似合ってる？',
+  c_scarf: '首元があったかい。',
+  c_note_green: '最初のページ、何を書こう。',
+};
+const WEARABLES = [
+  { id: 'k_scarf',         who: 'kinako', name: '赤いマフラー（きなこ）',       price: 55, desc: 'きなこの首元に' },
+  { id: 'k_sweater_blue',  who: 'kinako', name: 'セーター・水色（きなこ）',     price: 60, desc: 'クリームと着替えられる' },
+  { id: 'k_sweater_green', who: 'kinako', name: 'セーター・うす緑（きなこ）',   price: 60, desc: 'クリームと着替えられる' },
+  { id: 'c_glasses',       who: 'chappy', name: '小さな丸眼鏡（チャッピー）',   price: 50, desc: '茶色の細いフレーム' },
+  { id: 'c_scarf',         who: 'chappy', name: '紺色のマフラー（チャッピー）', price: 60, desc: '赤と色違い' },
+  { id: 'c_note_green',    who: 'chappy', name: '深緑色のノート（チャッピー）', price: 40, desc: '2冊目のノート' },
+];
+function wearEquipped(id){
+  switch(id){
+    case 'k_scarf': return !!outfit.kScarf;
+    case 'k_sweater_blue': return outfit.kSweater === 'blue';
+    case 'k_sweater_green': return outfit.kSweater === 'green';
+    case 'c_glasses': return !!outfit.cGlasses;
+    case 'c_scarf': return !!outfit.cScarf;
+    case 'c_note_green': return outfit.cNote === 'green';
+  }
+  return false;
+}
+function wearApply(id, on){
+  switch(id){
+    case 'k_scarf': outfit.kScarf = on; break;
+    case 'k_sweater_blue': outfit.kSweater = on ? 'blue' : 'cream'; break;
+    case 'k_sweater_green': outfit.kSweater = on ? 'green' : 'cream'; break;
+    case 'c_glasses': outfit.cGlasses = on; break;
+    case 'c_scarf': outfit.cScarf = on; break;
+    case 'c_note_green': outfit.cNote = on ? 'green' : 'brown'; break;
+  }
+  applyOutfit();
+}
+function equipReact(who, id){
+  const a = ACTORS.find(x => x.kind === who);
+  const text = EQUIP_LINES[id];
+  if (a && text && !realStage && a.bubbleT <= 0) showLine(a, text);
+}
+function buyWear(id){
+  const w = WEARABLES.find(x => x.id === id);
+  if (!w || ownedItems.has(id) || shells < w.price) return;
+  shells -= w.price;
+  ownedItems.add(id);
+  wearApply(id, true);
+  saveHouse();
+  updateShellHud();
+  renderShop();
+  equipReact(w.who, id);
+  showToast(w.name + ' が届いた');
+}
+function toggleWear(id){
+  const w = WEARABLES.find(x => x.id === id);
+  if (!w || !ownedItems.has(id)) return;
+  const on = !wearEquipped(id);
+  wearApply(id, on);
+  saveHouse();
+  renderShop();
+  if (on) equipReact(w.who, id);
+}
+function renderWearables(){
+  const head = document.createElement('div');
+  head.className = 'shopHead2';
+  head.textContent = '身につけるもの（買えば何度でも着け外しできる）';
+  shopItemsEl.appendChild(head);
+  /* クリームのセーターはいつもの姿。無料で戻れる */
+  {
+    const row = document.createElement('div');
+    row.className = 'shopItem';
+    row.innerHTML = '<div><div class="nm">セーター・クリーム（きなこ）</div><div class="ds">いつもの姿</div></div><div class="pr">—</div>';
+    const btn = document.createElement('button');
+    if (outfit.kSweater === 'cream'){ btn.textContent = '着けてる'; btn.disabled = true; }
+    else { btn.textContent = '着ける'; btn.addEventListener('click', () => { outfit.kSweater = 'cream'; applyOutfit(); saveHouse(); renderShop(); equipReact('kinako', 'k_sweater_cream'); }); }
+    row.appendChild(btn);
+    shopItemsEl.appendChild(row);
+  }
+  for (const w of WEARABLES){
+    const row = document.createElement('div');
+    row.className = 'shopItem';
+    const owned = ownedItems.has(w.id);
+    row.innerHTML = '<div><div class="nm">' + w.name + '</div><div class="ds">' + w.desc + '</div></div>' +
+      '<div class="pr">' + w.price + ' シェル</div>';
+    const btn = document.createElement('button');
+    if (!owned){
+      btn.textContent = '買う';
+      btn.disabled = shells < w.price;
+      btn.addEventListener('click', () => buyWear(w.id));
+    } else if (wearEquipped(w.id)){
+      if (w.id === 'k_sweater_blue' || w.id === 'k_sweater_green'){ btn.textContent = '着けてる'; btn.disabled = true; }
+      else if (w.id === 'c_note_green'){ btn.textContent = '茶色に戻す'; btn.addEventListener('click', () => toggleWear(w.id)); }
+      else { btn.textContent = '外す'; btn.addEventListener('click', () => toggleWear(w.id)); }
+    } else {
+      btn.textContent = '着ける';
+      btn.addEventListener('click', () => toggleWear(w.id));
+    }
+    row.appendChild(btn);
+    shopItemsEl.appendChild(row);
+  }
+}
+/* 保存の復元（着用状態） */
+try {
+  const s = JSON.parse(localStorage.getItem('kinakoChappyHouse.v1') || 'null');
+  if (s && s.outfit){
+    outfit = { kScarf: !!s.outfit.kScarf, kSweater: ['cream','blue','green'].includes(s.outfit.kSweater) ? s.outfit.kSweater : 'cream',
+               cGlasses: !!s.outfit.cGlasses, cScarf: !!s.outfit.cScarf, cNote: s.outfit.cNote === 'green' ? 'green' : 'brown' };
+  }
+} catch(e){}
+applyOutfit();
+
+/* 時計の針（日本時間＝UTC+9で計算）と地球儀の回転 */
+let lastClockT = 0;
+lifeTickers.push((t) => {
+  const dt = Math.min(0.05, lastClockT ? t - lastClockT : 0.016);
+  lastClockT = t;
+  if (clockHands && ownedItems.has('clock')){
+    const now = new Date(Date.now() + 9*3600*1000);
+    const hh = now.getUTCHours(), mm = now.getUTCMinutes(), ss = now.getUTCSeconds();
+    clockHands.hour.rotation.z = -(((hh % 12) + mm/60) / 12) * Math.PI*2;
+    clockHands.min.rotation.z = -((mm + ss/60) / 60) * Math.PI*2;
+  }
+  if (globeBallMesh && ownedItems.has('globe')) globeBallMesh.rotation.y += dt * 0.25;
+});
+
+/* ラジオの音楽：誰かが聴いている間だけ、音が入っていればオルゴールのような音を流す */
+let radioTimer = null, radioStep = 0;
+const RADIO_MELODY = [659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 0, 587.33, 0, 523.25, 0, 440.00, 0];
+function radioNote(freq){
+  if (!freq || !audioCtx || !masterGain) return;
+  const t0 = audioCtx.currentTime;
+  const o = audioCtx.createOscillator(), gn = audioCtx.createGain();
+  o.type = 'triangle'; o.frequency.value = freq;
+  gn.gain.setValueAtTime(0.0001, t0);
+  gn.gain.exponentialRampToValueAtTime(0.05, t0 + 0.02);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
+  o.connect(gn); gn.connect(masterGain);
+  o.start(t0); o.stop(t0 + 0.55);
+}
+function updateRadioMusic(){
+  const listening = ACTORS.some(a => a.phase === 'act' && a.pendingAction === 'radioListen');
+  const want = listening && soundOn && !!audioCtx;
+  if (want && !radioTimer){
+    radioTimer = setInterval(() => { radioNote(RADIO_MELODY[radioStep % RADIO_MELODY.length]); radioStep++; }, 400);
+    const ch = ACTORS.find(a => a.kind === 'chappy' && a.phase === 'act' && a.pendingAction === 'radioListen');
+    if (ch) setTimeout(() => { if (ch.phase === 'act' && ch.pendingAction === 'radioListen' && ch.bubbleT <= 0 && !realStage) sayPool(ch, 'radioMusic'); }, 1600);
+  } else if (!want && radioTimer){
+    clearInterval(radioTimer); radioTimer = null;
+  }
+}
+lifeTickers.push(() => updateRadioMusic());
+
 /* 家具グループの特定（初期位置で照合）→ 影の取り付け → 文机セット化 → 錨の記録 */
 let deskSetUnit = null;
 let lampAnchor = null;
@@ -56362,13 +56662,14 @@ let lampAnchor = null;
       const f = grp.worldToLocal(new THREE.Vector3(fx, 0, fz));
       return { x: p.x, z: p.z, fx: f.x, fz: f.z };
     };
-    DYN.units = { shelf: { grp: found.shelf }, deskSet: { grp: deskSet }, sofa: { grp: found.sofa }, bed: { grp: found.bed }, plant: { grp: found.plant } };
+    DYN.units = { shelf: { grp: found.shelf }, deskSet: { grp: deskSet }, sofa: { grp: found.sofa }, bed: { grp: found.bed }, plant: { grp: found.plant }, table: { grp: found.table } };
     DYN.spotLocal = {
       desk:  { unit: 'deskSet', ...capSpot(deskSet, -1.55, -1.90, -2.35, -2.62) },
       shelf: { unit: 'shelf',   ...capSpot(found.shelf, 2.55, -1.80, 2.55, -3.20) },
       sofa:  { unit: 'sofa',    ...capSpot(found.sofa, -2.70, 0.60, -3.60, 0.60) },
       bed:   { unit: 'bed',     ...capSpot(found.bed, 2.55, -0.85, 3.40, -0.90) },
       plant: { unit: 'plant',   ...capSpot(found.plant, -3.00, -0.90, -3.50, -1.85) },
+      radio: { unit: 'table',   ...capSpot(found.table, -1.35, 0.55, 0.10, 0.15) },
     };
     for (const s of SEATS) s.local = capLocal(found.sofa, s.x, s.z);
     DYN.deskPoseLocal = capLocal(deskSet, -2.35, -1.92);
@@ -56381,11 +56682,13 @@ let lampAnchor = null;
     addUnit('bed', found.bed, rects.bed, { spotKey: 'bed', action: 'sleep' });
     addUnit('plant', found.plant, rects.plant, { spotKey: 'plant' });
     if (ownedItems.has('stool')) registerShopUnit('stool');
+    if (ownedItems.has('globe')) registerShopUnit('globe');
     /* 購入品の付属品は親の家具に付いていくようにする（花瓶→ローテーブル、クッション→ソファ）。
        保存済み配置の反映より前に付けることで、復元した配置にも一緒に付いていく */
     room.updateMatrixWorld(true);
     const tableU = UNITS.find(x => x.id === 'table');
     if (tableU) tableU.grp.attach(itemMeshes.vase);
+    if (tableU && itemMeshes.radio) tableU.grp.attach(itemMeshes.radio);
     const sofaU = UNITS.find(x => x.id === 'sofa');
     if (sofaU) sofaU.grp.attach(itemMeshes.cushion);
     /* 保存済みの配置を反映 */
