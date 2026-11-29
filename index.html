@@ -55591,19 +55591,20 @@ function ensureAudio(){
     const len = audioCtx.sampleRate * 2;
     const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
     const d = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++){ const w = Math.random()*2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; }
+    for (let i = 0; i < len; i++) d[i] = Math.random()*2 - 1; /* ホワイトノイズ */
     const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
-    const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 850;
+    /* 低音のゴーという響きを切って、サーという雨の帯域だけ残す */
+    const hp = audioCtx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420;
+    const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400;
     rainGain = audioCtx.createGain(); rainGain.gain.value = 0;
-    src.connect(f); f.connect(rainGain); rainGain.connect(masterGain);
+    src.connect(hp); hp.connect(f); f.connect(rainGain); rainGain.connect(masterGain);
     src.start();
     return true;
   } catch(e){ return false; }
 }
 function updateRainSound(){
   if (!rainGain || !audioCtx) return;
-  const target = (soundOn && weather === 'rain') ? 0.055 : 0;
+  const target = (soundOn && weather === 'rain') ? 0.032 : 0;
   rainGain.gain.linearRampToValueAtTime(target, audioCtx.currentTime + 1.2);
 }
 function whistle(){
