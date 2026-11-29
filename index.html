@@ -55024,7 +55024,10 @@ function updateLife(t){
       a.faceTimer -= dt;
       if (a.faceTimer <= 0){
         a.faceTimer = 3.5 + Math.random()*3.5;
-        if (Math.random() < 0.55){
+        if (teaState && a.atSpot === 'tea'){
+          /* お茶の間はテーブルを向き続ける（飲むしぐさと向きを揃える） */
+          if (a.homeFace !== null && a.homeFace !== undefined) a.faceAngle = a.homeFace;
+        } else if (Math.random() < 0.55){
           const friendly = [0, -Math.PI/4, Math.PI/4, -Math.PI/2, Math.PI/2];
           a.faceAngle = friendly[(Math.random()*friendly.length)|0];
         } else if (a.homeFace !== null && a.homeFace !== undefined){
@@ -55595,6 +55598,17 @@ function placeFood(id){
 }
 function endTea(){
   if (!teaState) return;
+  /* 自然な片付け（全員が感想を言い終わった後）のときだけ、食後の挨拶を一言。
+     チャッピーの台詞は本人の案（2026-11-29、第10回点検での提案） */
+  if (teaState.doneAge !== null){
+    const here = ACTORS.filter(x => x.atSpot === 'tea' && !x.sleeping && !x.phase);
+    if (here.length){
+      const sayer = here.find(x => x.kind === 'chappy') || here[0];
+      const line = sayer.kind === 'chappy' ? 'ごちそうさま。いい休憩になったよ。' : 'ごちそうさま。……おいしかった';
+      sayer.lastLine = line;
+      showLine(sayer, line);
+    }
+  }
   if (teaState.grp) teaState.grp.removeFromParent();
   teaState = null;
   for (const a of ACTORS) a.teaJoined = false;
@@ -56079,6 +56093,7 @@ function unitValid(u){
     }
   });
   cvs.addEventListener('pointermove', (e) => {
+    if (editMode){ pinchPts.delete(e.pointerId); return; }
     if (!pinchPts.has(e.pointerId)) return;
     pinchPts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinchPts.size === 2 && pinchD0 > 0){
