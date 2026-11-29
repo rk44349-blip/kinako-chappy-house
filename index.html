@@ -47,7 +47,9 @@
   body.night #controls{ color:#F6E8CF; }
   #title b{ font-size:15px; }
   #timeBtns{ margin-top:6px; font-size:12px; }
-  #weatherBtns{ margin-top:4px; font-size:12px; }
+  #weatherBtns{ margin-top:4px; font-size:12px; display:none; }
+  #weatherBtns.open{ display:block; }
+  #weatherHud{ cursor:pointer; }
   #weatherBtns button{
     font-size:12px; padding:2px 8px; margin-right:3px;
     border:1px solid #6B4F3A; border-radius:9px;
@@ -55503,6 +55505,10 @@ function updateTimeOfDay(t){
   }
 }
 lifeTickers.push(updateTimeOfDay);
+/* 天気ボタンは開発用。通常は隠し、天気表示（天気：◯◯）をタップすると開閉する */
+document.getElementById('weatherHud').addEventListener('click', () => {
+  document.getElementById('weatherBtns').classList.toggle('open');
+});
 document.querySelectorAll('#weatherBtns button').forEach(b => b.addEventListener('click', () => {
   weatherMode = b.dataset.w;
   document.querySelectorAll('#weatherBtns button').forEach(x => x.classList.toggle('on', x === b));
@@ -56445,7 +56451,7 @@ const chappyScarfMesh = buildScarfMesh(0x2E4A6B, 0.24, 0.045, [-0.15, -0.04, 0.1
 chappyScarfMesh.position.set(0, 0.16, 0);
 if (cActorRef) cActorRef.rig.grp.add(chappyScarfMesh);
 const glassesMesh = buildGlassesMesh();
-glassesMesh.position.set(0, 0.115, 0.275);
+glassesMesh.position.set(0, 0.115, 0.295);
 if (cActorRef) cActorRef.rig.body.add(glassesMesh);
 function applyOutfit(){
   kinakoScarfMesh.visible = !!outfit.kScarf;
