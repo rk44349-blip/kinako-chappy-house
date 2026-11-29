@@ -106,6 +106,7 @@
     margin-left:auto; font:inherit; cursor:pointer;
     background:none; border:1.5px solid #6b4f3a; border-radius:999px; padding:1px 10px;
   }
+  #letterList.hidden, #letterView.hidden{ display:none; }
   .letterItem{
     padding:8px 2px; border-top:1px dashed rgba(107,79,58,.4);
     cursor:pointer; font-size:13px;
@@ -224,7 +225,7 @@
   <div id="noteList"></div>
   <textarea id="noteText" rows="3" placeholder="二人への置き手紙"></textarea>
   <button id="noteSave">置き手紙を置く</button>
-  <div class="shopNote">置き手紙はこの家の中だけに残ります。きなこやチャッピーへ自動で送られることはありません</div>
+  <div class="shopNote">置き手紙はこの家の中だけに残ります。きなこやチャッピーへ自動で送られることはありません（新しいものから50件まで残ります）</div>
 </div>
 <div id="toast"></div>
 <div id="saveWarn"></div>
@@ -55424,7 +55425,7 @@ function hideSaveWarning(){
    未記録の項目を初期値で潰したりしないようにするため */
 function collectSaveData(){
   const data = { shells, owned: [...ownedItems], playedScenes: { ...playedScenesMap }, food: teaState ? teaState.foodId : null,
-    letters: { riki: [...rikiRead], actor: { kinako: [...actorRead.kinako], chappy: [...actorRead.chappy] }, notes: rikiNotes, noteSeen: { kinako: [...noteSeen.kinako], chappy: [...noteSeen.chappy] } } };
+    letters: { riki: [...rikiRead], actor: { kinako: [...actorRead.kinako], chappy: [...actorRead.chappy] }, notes: rikiNotes, noteSeen: { kinako: [...noteSeen.kinako], chappy: [...noteSeen.chappy] }, noteSeq } };
   data.layout = {};
   for (const u of UNITS) data.layout[u.id] = [u.grp.position.x, u.grp.position.z, u.grp.rotation.y];
   return data;
@@ -55812,7 +55813,15 @@ try {
     for (const k of ['kinako', 'chappy']) ((s.letters.actor && s.letters.actor[k]) || []).forEach(id => actorRead[k].add(id));
     if (Array.isArray(s.letters.notes)) rikiNotes = s.letters.notes;
     for (const k of ['kinako', 'chappy']) ((s.letters.noteSeen && s.letters.noteSeen[k]) || []).forEach(id => noteSeen[k].add(id));
-    noteSeq = rikiNotes.length;
+    /* 番号は件数から数え直さない（50件で古い分が落ちたあと、再起動で番号が重複するため）。
+       保存された番号と、残っている置き手紙・確認済み番号の最大値を使う */
+    const maxNoteNum = (ids) => ids.reduce((m, id) => Math.max(m, parseInt(String(id).slice(1), 10) || 0), 0);
+    noteSeq = Math.max(
+      Number.isInteger(s.letters.noteSeq) ? s.letters.noteSeq : 0,
+      maxNoteNum(rikiNotes.map(n => n.id)),
+      maxNoteNum([...noteSeen.kinako]),
+      maxNoteNum([...noteSeen.chappy])
+    );
   }
 } catch(e){}
 
@@ -55900,7 +55909,9 @@ function routeToMail(a, other, purpose){
     return true;
   };
   const pc = cellOf(MAIL_SPOT.x, MAIL_SPOT.z);
-  if (!TILE_BLOCKED.has(pc[0]+','+pc[1]) && go(MAIL_SPOT.x, MAIL_SPOT.z, pc)) return true;
+  if (!TILE_BLOCKED.has(pc[0]+','+pc[1])
+    && Math.hypot(MAIL_SPOT.x - other.rig.grp.position.x, MAIL_SPOT.z - other.rig.grp.position.z) >= 0.8
+    && go(MAIL_SPOT.x, MAIL_SPOT.z, pc)) return true;
   const seen = new Set([pc[0]+','+pc[1]]);
   const q = [pc];
   let tried = 0;
