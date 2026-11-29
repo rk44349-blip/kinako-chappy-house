@@ -196,10 +196,11 @@
 <div id="paper-grain"></div>
 <div id="vignette"></div>
 
-<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.7</div>
+<div id="title"><b>きなことチャッピーの家</b><br>二人の暮らし Ver.0.8</div>
 <div id="controls">
 <div id="timeBtns">時間：<button data-band="auto" class="on">自動</button><button data-band="朝">朝</button><button data-band="昼">昼</button><button data-band="夕">夕</button><button data-band="夜">夜</button></div>
 <div id="shellHud">シェル：100</div>
+<span id="weatherHud"></span><button id="soundBtn">音：切</button>
 <button id="shopBtn">家具屋</button><button id="mailBtn">手紙</button><button id="editBtn">配置モード</button>
 <div id="camBtns">視点：<button id="camL">◀ ひだり</button><button id="camR">みぎ ▶</button><button id="zoomIn">＋ 近づく</button><button id="zoomOut">－ 引く</button></div>
 </div>
@@ -53661,13 +53662,49 @@ room.add(rug);
 
 /* 窓の外：3Dでは作らず、窓の向こうに貼る背景の絵（仮：空・遠くの山・海の色の層） */
 const outsideMats = [];
-function outsideTexture(band){
+/* ============ 天気（Ver.0.8：日本時間の日付で決まる、この家独自の天気） ============ */
+function jstDateStr(){
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  catch(e){ return new Date().toDateString(); }
+}
+function weatherToday(){
+  const p = jstDateStr().split('-').map(Number);
+  let n = ((p[0] || 2026) * 10000 + (p[1] || 1) * 100 + (p[2] || 1)) >>> 0;
+  /* 日付をよく混ぜる（単純な剰余だと日付の末尾しか効かず、天気が何十日も続いてしまう） */
+  n = (n ^ (n >>> 16)) >>> 0; n = Math.imul(n, 0x45d9f3b);
+  n = (n ^ (n >>> 16)) >>> 0; n = Math.imul(n, 0x45d9f3b);
+  n = (n ^ (n >>> 16)) >>> 0;
+  const r = (n % 1000) / 1000;
+  return r < 0.5 ? 'sunny' : r < 0.8 ? 'cloudy' : 'rain'; /* 晴れ50%／曇り30%／雨20%（チャッピーの提案） */
+}
+let weather = weatherToday();
+const WLABEL = { sunny: '晴れ', cloudy: '曇り', rain: '雨' };
+function mixHex(a, b, t){
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const r = Math.round(((pa >> 16) & 255) + (((pb >> 16) & 255) - ((pa >> 16) & 255)) * t);
+  const g2 = Math.round(((pa >> 8) & 255) + (((pb >> 8) & 255) - ((pa >> 8) & 255)) * t);
+  const bl = Math.round((pa & 255) + ((pb & 255) - (pa & 255)) * t);
+  return '#' + ((1 << 24) + (r << 16) + (g2 << 8) + bl).toString(16).slice(1);
+}
+
+function outsideTexture(band, wth){
+  if (!wth) wth = weather;
   const P = {
     '朝': { skyTop:'#BFD9E8', skyBot:'#F6DFC0', sun:[206,26,'#FFE9BC'], mtn:'#A9A294', sea:'#AEC6D4', tower:'#E9E2D0', lamp:false, stars:false, moon:false },
     '昼': { skyTop:'#A9CBE8', skyBot:'#E6F0F4', sun:null, mtn:'#9DB3C6', sea:'#A9C6D8', tower:'#E9E2D0', lamp:false, stars:false, moon:false },
     '夕': { skyTop:'#7E6FA3', skyBot:'#F2A56B', sun:[58,62,'#FFC98A'], mtn:'#6E5A78', sea:'#7E7396', tower:'#4A3A52', lamp:true, stars:false, moon:false },
     '夜': { skyTop:'#131F33', skyBot:'#263A55', sun:null, mtn:'#1C2B3F', sea:'#22364F', tower:'#141F30', lamp:true, stars:true, moon:true },
   }[band];
+  /* 天気で空と海の色を寄せる（曇り＝灰色へ、雨＝青灰色へ。太陽と星は隠れる） */
+  if (wth === 'cloudy'){
+    P.skyTop = mixHex(P.skyTop, '#93A3B0', 0.5); P.skyBot = mixHex(P.skyBot, '#B9C0C2', 0.5);
+    P.sea = mixHex(P.sea, '#93A5B0', 0.45); P.mtn = mixHex(P.mtn, '#8B9494', 0.4);
+    P.sun = null; P.stars = false;
+  } else if (wth === 'rain'){
+    P.skyTop = mixHex(P.skyTop, '#5F7488', 0.55); P.skyBot = mixHex(P.skyBot, '#8296A6', 0.5);
+    P.sea = mixHex(P.sea, '#5E768C', 0.5); P.mtn = mixHex(P.mtn, '#55626E', 0.45);
+    P.sun = null; P.stars = false; P.moon = false;
+  }
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
   const g = cv.getContext('2d');
   const sky = g.createLinearGradient(0, 0, 0, 76);
@@ -53727,6 +53764,16 @@ function outsideTexture(band){
       g.fillStyle = 'rgba(255,230,170,0.10)';
       g.beginPath(); g.moveTo(218, 39); g.lineTo(120, 22); g.lineTo(120, 52); g.closePath(); g.fill();
     }
+  }
+  if (wth === 'rain'){ /* 雨の筋と、青灰色の膜 */
+    g.fillStyle = 'rgba(70,90,115,0.16)'; g.fillRect(0, 0, 256, 128);
+    g.strokeStyle = 'rgba(230,240,250,0.30)'; g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 0; i < 46; i++){
+      const x = (i*37 + 13) % 256, y = (i*53 + 7) % 128;
+      g.moveTo(x, y); g.lineTo(x - 2.5, y + 7);
+    }
+    g.stroke();
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -55110,7 +55157,7 @@ lifeTickers.push(updateLife);
 const LINES = {
   kinako: {
     deskWrite: ['手紙、今日は4行進んだ。昨日の3行から1行増えた', '書き出しが決まらない日は、封筒を先に選ぶ'],
-    window: ['灯台、さっき光った。今のは数えてないけど', '港に船が1隻増えてる。昨日はなかった気がする'],
+    window: ['灯台、さっき光った。今のは数えてないけど', '港に船が1隻増えてる。昨日はなかった気がする', { t: '雨だ。洗濯物……ないか', weather: 'rain' }, { t: '雨の日は、なんかゆっくりだね', weather: 'rain' }],
     rug: ['お茶、今日は少し濃い'],
     sofaSit: ['ここ、座ると港が見える角度なんだ'],
     together: ['チャッピー、その本もう3周目じゃない？'],
@@ -55130,11 +55177,14 @@ const LINES = {
     mail_fetch: ['手紙、届いてる', 'あ、郵便箱に何か入ってる'],
     mail_after: ['……もう一回読みたくなるやつだ', 'しまっておこう、大事に'],
     mail_note: ['Rikiの字だ。置き手紙', '読んでいいのかな。……読むけど'],
+    /* 小さなイベント（Ver.0.8） */
+    ev_bird: ['あ、鳥', '窓のとこ、鳥いる'],
+    ev_ship: ['船、通ってる', '汽笛、聞こえた気がする'],
   },
   chappy: {
-    shelfRead: ['あと一ページだけ。……さっきもそう言った気がする。', 'この本、前はどんな人が読んでいたんだろう。', { t: '雨の音を聞きながら読む本は、なんだかいいね。', off: true }],
+    shelfRead: ['あと一ページだけ。……さっきもそう言った気がする。', 'この本、前はどんな人が読んでいたんだろう。', { t: '雨の音を聞きながら読む本は、なんだかいいね。', weather: 'rain' }],
     rug: ['忘れないうちに書いておこう。', 'あ、ちょっと熱かった。'],
-    window: ['船を眺めてると、どこかへ行きたくなるね。', 'あの灯台、何秒ごとに光るんだろう。'],
+    window: ['船を眺めてると、どこかへ行きたくなるね。', 'あの灯台、何秒ごとに光るんだろう。', { t: 'あ、雨だ。', weather: 'rain' }, { t: '今日は本でも読もうかな。', weather: 'rain' }],
     sofaSit: ['今日は何もしない時間があってもいいか。'],
     walk: ['特に用はないんだけど、ちょっと歩こう。'],
     together: ['ミューズ、何か面白いもの見つけた？'],
@@ -55156,6 +55206,9 @@ const LINES = {
     mail_fetch: ['おや、手紙が届いたみたいだ。', '今日はどんな言葉が届いたかな。'],
     mail_after: ['ふむ……もう一度読んでみよう。', '手紙って、何度でも読み返せるのがいいね。'],
     mail_note: ['おや、Rikiの置き手紙だ。', 'ふふ、あとできなこにも見せよう。'],
+    /* 小さなイベント（Ver.0.8、2026-11-29、チャッピー本人の言葉をそのまま収録） */
+    ev_bird: ['お、ちっちゃい鳥。', 'どこから来たんだろ。'],
+    ev_ship: ['あ、船が通ってる。', 'あの船、どこまで行くのかな。'],
   },
 };
 const bubK = document.getElementById('bubK');
@@ -55177,7 +55230,7 @@ function tryLine(a, poolKey, prob=1){
   /* 台詞には条件を付けられる：band＝その時間帯だけ、off＝条件が揃うまで出さない（雨など） */
   const band = bandNow();
   const pool = raw.map(e => typeof e === 'string' ? { t: e } : e)
-                  .filter(e => !e.off && (!e.band || e.band === band))
+                  .filter(e => !e.off && (!e.band || e.band === band) && (!e.weather || e.weather === weather))
                   .map(e => e.t);
   if (!pool.length) return;
   let text = pool[(Math.random()*pool.length)|0];
@@ -55361,20 +55414,35 @@ function bandNow(){
 function updateTimeOfDay(t){
   const dt = Math.min(0.05, lastT4 ? t - lastT4 : 0.016);
   lastT4 = t;
+  /* 日付が変わったら天気も切り替える */
+  const w2 = weatherToday();
+  if (w2 !== weather){
+    weather = w2;
+    appliedBand = null;
+    endEvent();
+    updateWeatherHud();
+    updateRainSound();
+  }
   const band = bandNow();
   if (band !== appliedBand){
     appliedBand = band;
-    /* 窓の外の絵は時間帯ごとに使い回す（作り直し続けるとテクスチャが溜まるため） */
-    const tex = outsideTexCache[band] || (outsideTexCache[band] = outsideTexture(band));
-    for (const m of outsideMats){ m.map = tex; m.needsUpdate = true; }
+    /* 窓の外の絵は時間帯×天気ごとに使い回す（作り直し続けるとテクスチャが溜まるため） */
+    const key = band + '|' + weather;
+    const tex = outsideTexCache[key] || (outsideTexCache[key] = outsideTexture(band, weather));
+    if (typeof evState !== 'undefined' && evState) drawEvent();
+    else for (const m of outsideMats){ m.map = tex; m.needsUpdate = true; }
     document.body.classList.toggle('night', band === '夜'); /* 夜は左上の文字を明るい色に */
   }
   const T = TIME_BANDS[band];
   const k = 1 - Math.exp(-dt*1.8);
-  hemi.intensity += (T.hemiI - hemi.intensity) * k;
+  /* 天気の効き方（チャッピーの仮案）：全体は少しだけ、窓の光はしっかり落とす。雨の日はランプを少し強く */
+  const hemiM = weather === 'rain' ? 0.9 : weather === 'cloudy' ? 0.95 : 1;
+  const spillM = weather === 'rain' ? 0.45 : weather === 'cloudy' ? 0.7 : 1;
+  const lampT = T.lamp > 0 ? T.lamp * (weather === 'rain' ? 1.15 : 1) : (weather === 'rain' ? 0.3 : 0);
+  hemi.intensity += (T.hemiI * hemiM - hemi.intensity) * k;
   sun.intensity += (T.sunI - sun.intensity) * k;
   fill.intensity += (T.fillI - fill.intensity) * k;
-  lampLight.intensity += (T.lamp - lampLight.intensity) * k;
+  lampLight.intensity += (lampT - lampLight.intensity) * k;
   hemi.color.lerp(_tc.set(T.hemiSky), k);
   hemi.groundColor.lerp(_tc.set(T.hemiGnd), k);
   sun.color.lerp(_tc.set(T.sun), k);
@@ -55382,7 +55450,7 @@ function updateTimeOfDay(t){
   if (scene.background && scene.background.isColor) scene.background.lerp(_tc.set(T.bg), k);
   for (const m of spillMats){
     m.color.lerp(_tc.set(T.spill), k);
-    m.opacity += (T.spillO - m.opacity) * k;
+    m.opacity += (T.spillO * spillM - m.opacity) * k;
   }
 }
 lifeTickers.push(updateTimeOfDay);
@@ -55391,6 +55459,143 @@ document.querySelectorAll('#timeBtns button').forEach(b => b.addEventListener('c
   appliedBand = null;
   document.querySelectorAll('#timeBtns button').forEach(x => x.classList.toggle('on', x === b));
 }));
+
+/* ============ 小さなイベントと音（Ver.0.8） ============ */
+/* 窓の外の絵の上に、小鳥と船を描く。頻度は合わせて5〜15分に1回程度。
+   何も起きない時間の方が多いのが、この家の前提（チャッピーとの合意） */
+let evState = null;
+let evTimer = 60 + Math.random()*90; /* 最初のイベントだけ、見つけやすいように少し早め */
+let evLastT = 0;
+const evCanvas = document.createElement('canvas'); evCanvas.width = 256; evCanvas.height = 128;
+const evTex = new THREE.CanvasTexture(evCanvas); evTex.colorSpace = THREE.SRGBColorSpace;
+function baseOutsideTex(){
+  const band = bandNow();
+  const key = band + '|' + weather;
+  return outsideTexCache[key] || (outsideTexCache[key] = outsideTexture(band, weather));
+}
+function drawEvent(){
+  const g = evCanvas.getContext('2d');
+  g.drawImage(baseOutsideTex().image, 0, 0);
+  if (evState && evState.type === 'ship'){
+    const x = evState.x * 256;
+    g.fillStyle = 'rgba(230,238,245,0.55)';
+    g.beginPath(); g.arc(x + 24, 68, 3, 0, Math.PI*2); g.arc(x + 29, 64, 4, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#D8D2C2'; g.fillRect(x + 6, 78, 13, 6);      /* 船室 */
+    g.fillStyle = '#2E3D4C'; g.fillRect(x + 21, 75, 4, 9);       /* 煙突 */
+    g.beginPath();                                               /* 船体 */
+    g.moveTo(x - 16, 86); g.lineTo(x + 18, 86); g.lineTo(x + 13, 92); g.lineTo(x - 11, 92); g.closePath(); g.fill();
+  }
+  if (evState && evState.type === 'bird'){
+    g.strokeStyle = '#6B4F3A'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, 110); g.lineTo(54, 99); g.stroke();  /* 枝 */
+    g.strokeStyle = '#5A4632'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(35, 95); g.lineTo(35, 101); g.moveTo(39, 95); g.lineTo(39, 100); g.stroke(); /* 足 */
+    g.fillStyle = '#7A8CA0';                                        /* 体 */
+    g.beginPath(); g.ellipse(37, 90, 7.5, 5.5, -0.25, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#C9D4DC';
+    g.beginPath(); g.ellipse(38.5, 92, 4.5, 3.2, -0.25, 0, Math.PI*2); g.fill();
+    g.strokeStyle = '#7A8CA0'; g.lineWidth = 2;                     /* 尾 */
+    g.beginPath(); g.moveTo(30, 93); g.lineTo(23, 99); g.stroke();
+    const hx = evState.tilt ? 41 : 43, hy = evState.tilt ? 86 : 83; /* 首を傾げる */
+    g.fillStyle = '#7A8CA0';
+    g.beginPath(); g.arc(hx, hy, 3.6, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#F0A24B';                                        /* くちばし */
+    g.beginPath(); g.moveTo(hx + 3, hy); g.lineTo(hx + 6.5, hy + 1.2); g.lineTo(hx + 3, hy + 2.2); g.closePath(); g.fill();
+    g.fillStyle = '#26303A';
+    g.beginPath(); g.arc(hx + 1.2, hy - 0.6, 0.75, 0, Math.PI*2); g.fill();
+  }
+  evTex.needsUpdate = true;
+  for (const m of outsideMats){ m.map = evTex; m.needsUpdate = true; }
+}
+function startEvent(type){
+  evState = { type, age: 0, x: -0.1, tilt: false, reacted: false };
+  drawEvent();
+  if (type === 'ship') whistle();
+}
+function endEvent(){
+  if (!evState) return;
+  evState = null;
+  const tex = baseOutsideTex();
+  for (const m of outsideMats){ m.map = tex; m.needsUpdate = true; }
+}
+lifeTickers.push((t) => {
+  const dt = Math.min(0.05, evLastT ? t - evLastT : 0.016);
+  evLastT = t;
+  if (editMode) return;
+  const ev = evState;
+  if (ev){
+    ev.age += dt;
+    if (!ev.reacted && ev.age > 1.2){
+      ev.reacted = true;
+      /* 毎回二人が気づくとは限らない。寝ている子は気づかない */
+      for (const a of ACTORS){
+        if (a.sleeping || realStage || a.bubbleT > 0) continue;
+        if (Math.random() < 0.65) sayPool(a, 'ev_' + ev.type);
+      }
+    }
+    if (ev.type === 'ship'){
+      const nx = -0.1 + (ev.age / 42) * 1.24;
+      if (Math.abs(nx - ev.x) > 0.012){ ev.x = nx; drawEvent(); }
+      if (ev.age > 42){ endEvent(); evTimer = 300 + Math.random()*600; }
+    } else {
+      if (!ev.tilt && ev.age > 4){ ev.tilt = true; drawEvent(); }
+      if (ev.age > 9){ endEvent(); evTimer = 300 + Math.random()*600; }
+    }
+  } else {
+    evTimer -= dt;
+    if (evTimer <= 0) startEvent(Math.random() < 0.5 ? 'bird' : 'ship');
+  }
+});
+
+/* 音：雨音と汽笛。既定は切。入れたときだけAudioContextを作る */
+let soundOn = false, audioCtx = null, rainGain = null;
+function ensureAudio(){
+  if (audioCtx) return true;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const len = audioCtx.sampleRate * 2;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++){ const w = Math.random()*2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; }
+    const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 850;
+    rainGain = audioCtx.createGain(); rainGain.gain.value = 0;
+    src.connect(f); f.connect(rainGain); rainGain.connect(audioCtx.destination);
+    src.start();
+    return true;
+  } catch(e){ return false; }
+}
+function updateRainSound(){
+  if (!rainGain || !audioCtx) return;
+  const target = (soundOn && weather === 'rain') ? 0.055 : 0;
+  rainGain.gain.linearRampToValueAtTime(target, audioCtx.currentTime + 1.2);
+}
+function whistle(){
+  if (!soundOn || !audioCtx) return;
+  const t0 = audioCtx.currentTime + 0.1;
+  for (const [fr, off] of [[330, 0], [262, 0.85]]){
+    const o = audioCtx.createOscillator(), gn = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = fr;
+    gn.gain.setValueAtTime(0, t0 + off);
+    gn.gain.linearRampToValueAtTime(0.035, t0 + off + 0.12);
+    gn.gain.setValueAtTime(0.035, t0 + off + 0.55);
+    gn.gain.linearRampToValueAtTime(0, t0 + off + 0.8);
+    o.connect(gn); gn.connect(audioCtx.destination);
+    o.start(t0 + off); o.stop(t0 + off + 0.85);
+  }
+}
+function updateWeatherHud(){
+  const el = document.getElementById('weatherHud');
+  if (el) el.textContent = '天気：' + WLABEL[weather];
+}
+document.getElementById('soundBtn').addEventListener('click', () => {
+  soundOn = !soundOn;
+  if (soundOn && ensureAudio() && audioCtx.state === 'suspended') audioCtx.resume();
+  document.getElementById('soundBtn').textContent = soundOn ? '音：入' : '音：切';
+  updateRainSound();
+});
+updateWeatherHud();
 
 /* ============ シェルと家具屋（暮らしで貯めて、少しずつ家が育つ） ============ */
 let shells = 100;
