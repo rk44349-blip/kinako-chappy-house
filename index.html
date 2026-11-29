@@ -86,7 +86,7 @@
     position:fixed; bottom:118px; left:16px; z-index:11;
     background:#FFFDF8; color:#4a3826;
     border:1.5px solid #6b4f3a; border-radius:14px;
-    padding:12px 14px; width:290px;
+    padding:12px 14px; width:290px; max-height:62vh; overflow-y:auto;
     box-shadow:0 4px 16px rgba(107,79,58,.25);
   }
   #shop.hidden{ display:none; }
@@ -55893,6 +55893,17 @@ function renderShop(){
 function buyItem(id){
   const it = CATALOG.find(x => x.id === id);
   if (!it || ownedItems.has(id) || shells < it.price) return;
+  /* 地球儀は置き場所が必要。既存の家具と重なる場所には売らない（第15回点検） */
+  if (id === 'globe'){
+    const cand = [[1.6,-1.55],[0.6,-1.5],[2.6,-1.4],[-0.6,-1.6],[1.2,1.8],[-1.8,1.6],[2.8,1.8],[0.2,2.2]];
+    const tmp = { grp: itemMeshes.globe, rects: [{ cx: 0, cz: 0, w: 0.52, d: 0.52 }] };
+    let placed = false;
+    for (const [gx, gz] of cand){
+      itemMeshes.globe.position.set(gx, 0, gz);
+      if (unitValid(tmp)){ placed = true; break; }
+    }
+    if (!placed){ showToast('地球儀を置ける場所がない'); return; }
+  }
   shells -= it.price;
   ownedItems.add(id);
   itemMeshes[id].visible = true;
@@ -56595,7 +56606,7 @@ function updateRadioMusic(){
   if (want && !radioTimer){
     radioTimer = setInterval(() => { radioNote(RADIO_MELODY[radioStep % RADIO_MELODY.length]); radioStep++; }, 400);
     const ch = ACTORS.find(a => a.kind === 'chappy' && a.phase === 'act' && a.pendingAction === 'radioListen');
-    if (ch) setTimeout(() => { if (ch.phase === 'act' && ch.pendingAction === 'radioListen' && ch.bubbleT <= 0 && !realStage) sayPool(ch, 'radioMusic'); }, 1600);
+    if (ch) setTimeout(() => { if (soundOn && radioTimer && ch.phase === 'act' && ch.pendingAction === 'radioListen' && ch.bubbleT <= 0 && !realStage) sayPool(ch, 'radioMusic'); }, 1600);
   } else if (!want && radioTimer){
     clearInterval(radioTimer); radioTimer = null;
   }
@@ -56781,6 +56792,17 @@ function afterUnitMoved(u){
         a.destKey = null;
         a.timer = Math.min(a.timer || 1.5, 1.5);
       }
+    }
+  }
+  /* テーブルが動いたら、ラジオを聴く行動も解除する（元の場所に立ったまま聴き続けない。第15回点検） */
+  if (u.id === 'table'){
+    for (const a of ACTORS){
+      if (a.pendingAction !== 'radioListen' && a.destKey !== 'radio' && a.atSpot !== 'radio') continue;
+      if (a.state === 'walk' && !a.phase) continue; /* 歩行中は上の取り消しで解除済み */
+      a.phase = null; a.pendingAction = null; a.path = null;
+      a.atSpot = null; a.destKey = null;
+      a.rig.grp.rotation.x = 0;
+      a.state = 'idle'; a.timer = 1.2 + Math.random();
     }
   }
   resetActorsForUnit(u);
