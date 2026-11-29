@@ -169,7 +169,7 @@
 <div id="timeBtns">時間：<button data-band="auto" class="on">自動</button><button data-band="朝">朝</button><button data-band="昼">昼</button><button data-band="夕">夕</button><button data-band="夜">夜</button></div>
 <div id="shellHud">シェル：100</div>
 <button id="shopBtn">家具屋</button><button id="editBtn">配置モード</button>
-<div id="camBtns">視点：<button id="camL">◀ ひだり</button><button id="camR">みぎ ▶</button></div>
+<div id="camBtns">視点：<button id="camL">◀ ひだり</button><button id="camR">みぎ ▶</button><button id="zoomIn">＋ 近づく</button><button id="zoomOut">－ 引く</button></div>
 </div>
 <div id="editBar" class="hidden">
   <span>家具をドラッグで移動</span>
@@ -53420,6 +53420,11 @@ const camTarget = new THREE.Vector3(0, 0.75, -0.3);
 const camElev = 27; // 視点は27°に決定（2026-11-28、18°/23°/27°を比較して確定。FOV30固定）
 /* 視点の左右振り：正面・左から・右からの3段階（部屋は手前が開いた箱なので±30°まで） */
 let camAz = 0, camAzGoal = 0, camDist = 15;
+/* ズーム：1が「部屋いっぱい」の基本構図。ボタンとピンチで寄る／引く（0.4〜1.15倍） */
+let camZoom = 1, camZoomEff = 1;
+function setZoom(z){
+  camZoom = Math.max(0.4, Math.min(1.15, z));
+}
 const CAM_STEP = Math.PI/6;
 function camDirVec(){
   const e = THREE.MathUtils.degToRad(camElev);
@@ -53437,6 +53442,8 @@ function updateCamTargetEff(){
 }
 document.getElementById('camL').addEventListener('click', () => swingCam(-1));
 document.getElementById('camR').addEventListener('click', () => swingCam(1));
+document.getElementById('zoomIn').addEventListener('click', () => setZoom(camZoom - 0.18));
+document.getElementById('zoomOut').addEventListener('click', () => setZoom(camZoom + 0.18));
 /* 部屋の角を投影し、画面いっぱい（余白ほぼなし）に収まる距離を決める。
    奥の壁の上端は画面の外に切れてよく、収めるのは床と壁の中ほどまで */
 const roomCorners = [];
@@ -53476,7 +53483,7 @@ function fitCamera(){
   camDist = d;
   camAz = savedAz;
   updateCamTargetEff();
-  camera.position.copy(camTargetEff).addScaledVector(camDirVec(), camDist);
+  camera.position.copy(camTargetEff).addScaledVector(camDirVec(), camDist * camZoomEff);
   camera.lookAt(camTargetEff);
 }
 fitCamera();
@@ -54826,6 +54833,8 @@ function updateLife(t){
     /* きなこ：首を傾ける＋耳をぴくり＋しっぽ */
     if (a.rig.headGrp && !a.sleeping){
       a.rig.headGrp.rotation.z = 0.045*Math.sin(t*0.35 + a.phaseRand);
+      /* お茶の時間は、時々カップに顔を近づける（飲むしぐさ） */
+      a.rig.headGrp.rotation.x = sipPitch(a, t);
       /* 耳は頭と一体で固定する（独立して動かすと付け根が動いて見えるため） */
       a.rig.tail.rotation.y = (a.reactT > 0 ? 0.30 : 0.12)*Math.sin(t*0.9 + a.phaseRand);
     }
@@ -54833,7 +54842,7 @@ function updateLife(t){
     if (a.rig.wings && !a.sleeping){
       a.rig.body.rotation.z = 0.015*Math.sin(t*0.8 + a.phaseRand);
       /* すれ違い後の小さなお辞儀（たまに） */
-      if (!a.phase) a.rig.body.rotation.x = a.reactT > 0 ? 0.12 * Math.sin(Math.max(0, (0.6 - a.reactT))/0.6 * Math.PI) : 0;
+      if (!a.phase) a.rig.body.rotation.x = (a.reactT > 0 ? 0.12 * Math.sin(Math.max(0, (0.6 - a.reactT))/0.6 * Math.PI) : 0) + sipPitch(a, t);
       if (t >= a.flutterNext){ a.flutterStart = t; a.flutterNext = t + 4 + Math.random()*7; }
       let flut = 0;
       if (a.flutterStart > 0){
@@ -55646,6 +55655,17 @@ function teaDestCandidates(a, other){
   return out;
 }
 /* テーブルに着いたときの感想。その食べ物への本人の言葉だけを使う（無い場合は仕草だけ） */
+/* お茶の時間の「飲む」しぐさ：テーブル脇に座っている間、約5秒周期で1.3秒だけ
+   顔をテーブルへ近づける（上がり0.4秒・保ち0.5秒・戻り0.4秒）。傾きの量を返す */
+function sipPitch(a, t){
+  if (!teaState || a.atSpot !== 'tea' || a.phase || a.state !== 'idle' || a.sleeping) return 0;
+  const ph = (t + a.phaseRand * 2.7) % 5.0;
+  if (ph >= 1.3) return 0;
+  if (ph < 0.4) return 0.34 * (ph / 0.4);
+  if (ph < 0.9) return 0.34;
+  return 0.34 * (1 - (ph - 0.9) / 0.4);
+}
+
 function teaReact(a){
   if (!teaState || a.teaDone) return;
   if (a.teaId !== teaState.id) return; /* 別の（古い）食事への移動だった場合は反応しない */
@@ -56045,6 +56065,31 @@ function unitValid(u){
     else if (e.clientX > window.innerWidth * 0.84) swingCam(1);
   });
   cvs.addEventListener('pointercancel', () => { tapDown = null; });
+  /* 2本指のピンチで寄る／引く（配置モードでは使わない） */
+  const pinchPts = new Map();
+  let pinchD0 = 0, pinchZ0 = 1;
+  cvs.addEventListener('pointerdown', (e) => {
+    if (editMode) return;
+    pinchPts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinchPts.size === 2){
+      const [p, q] = [...pinchPts.values()];
+      pinchD0 = Math.hypot(p[0]-q[0], p[1]-q[1]);
+      pinchZ0 = camZoom;
+      tapDown = null;
+    }
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (!pinchPts.has(e.pointerId)) return;
+    pinchPts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinchPts.size === 2 && pinchD0 > 0){
+      const [p, q] = [...pinchPts.values()];
+      const d = Math.hypot(p[0]-q[0], p[1]-q[1]);
+      setZoom(pinchZ0 * pinchD0 / Math.max(30, d));
+    }
+  });
+  const pinchEnd = (e) => { pinchPts.delete(e.pointerId); };
+  cvs.addEventListener('pointerup', pinchEnd);
+  cvs.addEventListener('pointercancel', pinchEnd);
 }
 document.getElementById('rotBtn').addEventListener('click', () => {
   if (!selUnit) return;
@@ -56079,11 +56124,13 @@ function animate(){
   requestAnimationFrame(animate);
   const t = performance.now()/1000;
   const dt = Math.min(0.05, camLastT ? t - camLastT : 0.016); camLastT = t;
-  /* 視点の振りをなめらかに寄せる。着いたら、その角度で画面いっぱいに収め直す */
-  if (camAz !== camAzGoal){
+  /* 視点の振りとズームをなめらかに寄せる */
+  if (camAz !== camAzGoal || camZoomEff !== camZoom){
     camAz += (camAzGoal - camAz) * Math.min(1, dt*5);
     if (Math.abs(camAzGoal - camAz) < 0.002) camAz = camAzGoal;
-    updateCamTargetEff(); camera.position.copy(camTargetEff).addScaledVector(camDirVec(), camDist); camera.lookAt(camTargetEff);
+    camZoomEff += (camZoom - camZoomEff) * Math.min(1, dt*6);
+    if (Math.abs(camZoom - camZoomEff) < 0.002) camZoomEff = camZoom;
+    updateCamTargetEff(); camera.position.copy(camTargetEff).addScaledVector(camDirVec(), camDist * camZoomEff); camera.lookAt(camTargetEff);
   }
   for (const f of lifeTickers) f(t);
   renderer.render(scene, camera);
