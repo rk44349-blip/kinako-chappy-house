@@ -55892,7 +55892,8 @@ function renderShop(){
 }
 function buyItem(id){
   const it = CATALOG.find(x => x.id === id);
-  if (!it || ownedItems.has(id) || shells < it.price) return;
+  if (!it || ownedItems.has(id)) return;
+  if (shells < it.price){ showToast('シェルが足りない（' + it.price + 'シェル）'); return; }
   /* 地球儀は置き場所が必要。既存の家具と重なる場所には売らない（第15回点検） */
   if (id === 'globe'){
     const cand = [[1.6,-1.55],[0.6,-1.5],[2.6,-1.4],[-0.6,-1.6],[1.2,1.8],[-1.8,1.6],[2.8,1.8],[0.2,2.2]];
@@ -55941,7 +55942,8 @@ function renderFoods(){
 }
 function buyFood(id){
   const f = FOODS.find(x => x.id === id);
-  if (!f || teaState || shells < f.price) return;
+  if (!f || teaState) return;
+  if (shells < f.price){ showToast('シェルが足りない（' + f.price + 'シェル）'); return; }
   shells -= f.price;
   updateShellHud();
   placeFood(id);
@@ -56436,14 +56438,14 @@ function buildGlassesMesh(){
 }
 const kActorRef = ACTORS.find(a => a.kind === 'kinako');
 const cActorRef = ACTORS.find(a => a.kind === 'chappy');
-const kinakoScarfMesh = buildScarfMesh(0xC96A5E, 0.155, 0.05, [0.08, -0.10, 0.13]);
-kinakoScarfMesh.position.set(0, 0.545, 0);
+const kinakoScarfMesh = buildScarfMesh(0xC96A5E, 0.185, 0.045, [0.09, -0.05, 0.175]);
+kinakoScarfMesh.position.set(0, 0.50, 0);
 if (kActorRef) kActorRef.rig.grp.add(kinakoScarfMesh);
-const chappyScarfMesh = buildScarfMesh(0x2E4A6B, 0.235, 0.042, [0.15, -0.115, 0.185]);
-chappyScarfMesh.position.set(0, 0.14, 0);
+const chappyScarfMesh = buildScarfMesh(0x2E4A6B, 0.24, 0.045, [-0.15, -0.04, 0.185]);
+chappyScarfMesh.position.set(0, 0.16, 0);
 if (cActorRef) cActorRef.rig.grp.add(chappyScarfMesh);
 const glassesMesh = buildGlassesMesh();
-glassesMesh.position.set(0, 0.15, 0.275);
+glassesMesh.position.set(0, 0.115, 0.275);
 if (cActorRef) cActorRef.rig.body.add(glassesMesh);
 function applyOutfit(){
   kinakoScarfMesh.visible = !!outfit.kScarf;
@@ -56504,7 +56506,8 @@ function equipReact(who, id){
 }
 function buyWear(id){
   const w = WEARABLES.find(x => x.id === id);
-  if (!w || ownedItems.has(id) || shells < w.price) return;
+  if (!w || ownedItems.has(id)) return;
+  if (shells < w.price){ showToast('シェルが足りない（' + w.price + 'シェル）'); return; }
   shells -= w.price;
   ownedItems.add(id);
   wearApply(id, true);
