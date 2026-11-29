@@ -53663,13 +53663,29 @@ room.add(rug);
 /* 窓の外：3Dでは作らず、窓の向こうに貼る背景の絵（仮：空・遠くの山・海の色の層） */
 const outsideMats = [];
 /* ============ 天気（Ver.0.8：日本時間の日付で決まる、この家独自の天気） ============ */
-function jstDateStr(){
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
-  catch(e){ return new Date().toDateString(); }
+/* 日本時間の年月日（5秒キャッシュ。毎フレーム書式化すると端末の負担になるため） */
+let jstDateCache = { t: 0, y: 2026, m: 1, d: 1 };
+function jstDateParts(){
+  const now = Date.now();
+  if (now - jstDateCache.t > 5000){
+    let y = 2026, m = 1, d = 1;
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date());
+      for (const p of parts){
+        if (p.type === 'year') y = Number(p.value);
+        else if (p.type === 'month') m = Number(p.value);
+        else if (p.type === 'day') d = Number(p.value);
+      }
+    } catch(e){
+      const dt = new Date(); y = dt.getFullYear(); m = dt.getMonth() + 1; d = dt.getDate();
+    }
+    jstDateCache = { t: now, y, m, d };
+  }
+  return jstDateCache;
 }
 function weatherToday(){
-  const p = jstDateStr().split('-').map(Number);
-  let n = ((p[0] || 2026) * 10000 + (p[1] || 1) * 100 + (p[2] || 1)) >>> 0;
+  const c = jstDateParts();
+  let n = (c.y * 10000 + c.m * 100 + c.d) >>> 0;
   /* 日付をよく混ぜる（単純な剰余だと日付の末尾しか効かず、天気が何十日も続いてしまう） */
   n = (n ^ (n >>> 16)) >>> 0; n = Math.imul(n, 0x45d9f3b);
   n = (n ^ (n >>> 16)) >>> 0; n = Math.imul(n, 0x45d9f3b);
@@ -55420,6 +55436,7 @@ function updateTimeOfDay(t){
     weather = w2;
     appliedBand = null;
     endEvent();
+    evTimer = 300 + Math.random()*600; /* 日付変更でイベントが連続しないように */
     updateWeatherHud();
     updateRainSound();
   }
@@ -55548,11 +55565,14 @@ lifeTickers.push((t) => {
 });
 
 /* 音：雨音と汽笛。既定は切。入れたときだけAudioContextを作る */
-let soundOn = false, audioCtx = null, rainGain = null;
+let soundOn = false, audioCtx = null, rainGain = null, masterGain = null;
 function ensureAudio(){
   if (audioCtx) return true;
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    /* 雨音も汽笛も共通の出口を通す。音を切ったら、予約済みの汽笛も含めて全部止まる */
+    masterGain = audioCtx.createGain(); masterGain.gain.value = 1;
+    masterGain.connect(audioCtx.destination);
     const len = audioCtx.sampleRate * 2;
     const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
     const d = buf.getChannelData(0);
@@ -55561,7 +55581,7 @@ function ensureAudio(){
     const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
     const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 850;
     rainGain = audioCtx.createGain(); rainGain.gain.value = 0;
-    src.connect(f); f.connect(rainGain); rainGain.connect(audioCtx.destination);
+    src.connect(f); f.connect(rainGain); rainGain.connect(masterGain);
     src.start();
     return true;
   } catch(e){ return false; }
@@ -55581,7 +55601,7 @@ function whistle(){
     gn.gain.linearRampToValueAtTime(0.035, t0 + off + 0.12);
     gn.gain.setValueAtTime(0.035, t0 + off + 0.55);
     gn.gain.linearRampToValueAtTime(0, t0 + off + 0.8);
-    o.connect(gn); gn.connect(audioCtx.destination);
+    o.connect(gn); gn.connect(masterGain || audioCtx.destination);
     o.start(t0 + off); o.stop(t0 + off + 0.85);
   }
 }
@@ -55592,6 +55612,7 @@ function updateWeatherHud(){
 document.getElementById('soundBtn').addEventListener('click', () => {
   soundOn = !soundOn;
   if (soundOn && ensureAudio() && audioCtx.state === 'suspended') audioCtx.resume();
+  if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(soundOn ? 1 : 0, audioCtx.currentTime, 0.03);
   document.getElementById('soundBtn').textContent = soundOn ? '音：入' : '音：切';
   updateRainSound();
 });
